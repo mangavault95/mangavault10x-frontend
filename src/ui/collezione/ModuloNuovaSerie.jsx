@@ -51,6 +51,9 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
   const [salvando, setSalvando] = useState(false);
   const [errore, setErrore] = useState(null);
   const [nota, setNota] = useState(null);
+  // Separato da `errore`: quello di «Compila» si legge in cima, accanto al
+  // bottone; quello del salvataggio in fondo, accanto ad «Aggiungi».
+  const [erroreCompila, setErroreCompila] = useState(null);
 
   const cambia = (chiave) => (e) =>
     setCampi((p) => ({ ...p, [chiave]: e.target.value }));
@@ -59,14 +62,14 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
     if (!campi.titolo.trim()) return;
 
     setCompilando(true);
-    setErrore(null);
+    setErroreCompila(null);
     setNota(null);
 
     try {
       const dati = await compilaDalTitolo(campi.titolo, campi.autore, { edizione: campi.edizione });
 
       if (!dati) {
-        setErrore("Non ho trovato niente per questo titolo. Compila a mano.");
+        setErroreCompila("Non ho trovato niente per questo titolo. Compila a mano.");
       } else {
         // Quello che hai già scritto tu non si tocca. I campi nascosti invece
         // seguono l'ultima ricerca: non li puoi correggere a mano.
@@ -91,7 +94,7 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
         setNota(provenienza(dati));
       }
     } catch {
-      setErrore("Il servizio non ha risposto. Riprova fra poco.");
+      setErroreCompila("Il servizio non ha risposto. Riprova fra poco.");
     } finally {
       setCompilando(false);
     }
@@ -171,7 +174,7 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
                 Nuova serie
               </h2>
               <p className="mt-1 text-sm text-ink-muted">
-                Basta il titolo: il resto puoi compilarlo da solo.
+                Scrivi il titolo e premi «Compila dal titolo»: il resto lo trovo io.
               </p>
             </div>
 
@@ -186,14 +189,52 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
           </div>
         </div>
 
+        {/* Il titolo e «Compila dal titolo» stanno in cima, uno accanto
+            all'altro: è la prima cosa da fare, e in fondo al modulo il
+            bottone non lo trovava nessuno. Invio nel titolo compila,
+            non salva una scheda fatta del solo titolo. */}
+        <div className="space-y-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <CampoModulo
+              etichetta="Titolo"
+              valore={campi.titolo}
+              onChange={cambia("titolo")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  if (!compilando) compila();
+                }
+              }}
+              required
+              autoFocus
+              className="flex-1"
+            />
+
+            <Bottone
+              type="button"
+              variante="secondario"
+              onClick={compila}
+              disabled={compilando || !campi.titolo.trim()}
+              className="shrink-0"
+            >
+              {compilando ? "Cerco…" : "Compila dal titolo"}
+            </Bottone>
+          </div>
+
+          {erroreCompila && (
+            <p role="alert" className="text-sm text-ember">
+              {erroreCompila}
+            </p>
+          )}
+
+          {nota && !erroreCompila && (
+            <p role="status" className="text-sm text-ink-muted">
+              {nota}
+            </p>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <CampoModulo
-            etichetta="Titolo"
-            valore={campi.titolo}
-            onChange={cambia("titolo")}
-            required
-            autoFocus
-          />
           <CampoModulo etichetta="Autore" valore={campi.autore} onChange={cambia("autore")} />
           <CampoModulo
             etichetta="Disegnatore"
@@ -278,24 +319,9 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
           </p>
         )}
 
-        {nota && !errore && (
-          <p role="status" className="text-sm text-ink-muted">
-            {nota}
-          </p>
-        )}
-
         <div className="flex flex-wrap items-center gap-3">
           <Bottone type="submit" disabled={salvando || !campi.titolo.trim()}>
             {salvando ? "Salvo…" : "Aggiungi alla collezione"}
-          </Bottone>
-
-          <Bottone
-            type="button"
-            variante="secondario"
-            onClick={compila}
-            disabled={compilando || !campi.titolo.trim()}
-          >
-            {compilando ? "Cerco…" : "Compila dal titolo"}
           </Bottone>
 
           <Bottone type="button" variante="fantasma" onClick={onChiuso}>
