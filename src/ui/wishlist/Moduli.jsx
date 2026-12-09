@@ -312,6 +312,21 @@ export function ModuloDesiderio({ valori, onSalva, onAnnulla }) {
               )}
             </div>
 
+            {/* In cima, sotto il titolo: è la prima cosa da fare, e in fondo
+                al modulo il bottone non lo trovava nessuno. */}
+            <div className="space-y-2 sm:col-span-2">
+              <Bottone
+                type="button"
+                variante="secondario"
+                onClick={() => compila()}
+                disabled={compilando || !campi.titolo.trim()}
+              >
+                {compilando ? "Cerco…" : "Compila dal titolo"}
+              </Bottone>
+
+              {avviso && <p className="text-sm text-ember">{avviso}</p>}
+            </div>
+
             <Campo etichetta="Autore" valore={campi.autori} onChange={cambia("autori")} />
             <Campo
               etichetta="Volumi totali"
@@ -350,19 +365,8 @@ export function ModuloDesiderio({ valori, onSalva, onAnnulla }) {
             />
           </label>
 
-          {avviso && <p className="text-sm text-ember">{avviso}</p>}
-
           <div className="flex flex-wrap items-center gap-3">
             <Bottone type="submit">Salva</Bottone>
-
-            <Bottone
-              type="button"
-              variante="secondario"
-              onClick={() => compila()}
-              disabled={compilando || !campi.titolo.trim()}
-            >
-              {compilando ? "Cerco…" : "Compila dal titolo"}
-            </Bottone>
 
             <Bottone type="button" variante="fantasma" onClick={onAnnulla}>
               Annulla
