@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/scheda-italiana.js": {
+      "maxDuration": 30
+    }
+  },
   "images": {
     "sizes": [
       128,

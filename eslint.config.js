@@ -18,4 +18,9 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+  // Le funzioni di Vercel (api/) e quello che usano (server/) girano in Node.
+  {
+    files: ['api/**/*.js', 'server/**/*.js', 'scripts/**/*.mjs'],
+    languageOptions: { globals: globals.node },
+  },
 ])

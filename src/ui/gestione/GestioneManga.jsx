@@ -5,7 +5,8 @@ import Icon from "../../app/Icon";
 import { Bottone, CampoRicerca } from "../Controlli";
 import { Errore } from "../Stati";
 import { useCollezione } from "../../dati/collezione";
-import { eliminaManga, enrichManga, setCopertinaVolume, updateManga } from "../../services/api";
+import { compilaDalTitolo, provenienza } from "../../dati/compila";
+import { eliminaManga, setCopertinaVolume, updateManga } from "../../services/api";
 import { ricaricaCopertineVolumi, useCopertinaVolume } from "../../dati/copertineVolumi";
 import { CATEGORIE, ETICHETTE_STATO } from "../../dati/serie";
 import { idLettera, letteraDi } from "../../dati/lettere";
@@ -436,9 +437,11 @@ function Scheda({ serie, tutteLeSerie, onSalvata, onEliminata }) {
     ["disegnatore", "disegnatore"],
     ["editore", "editore"],
     ["genere", "generi"],
+    ["categoria", "categoria"],
     ["coverurl", "copertina"],
     ["trama", "trama"],
     ["volumitotali", "totale"],
+    ["costo", "prezzo"],
     ["statoSerie", "stato"]
   ]
     .filter(([chiave]) => !campi[chiave])
@@ -450,9 +453,9 @@ function Scheda({ serie, tutteLeSerie, onSalvata, onEliminata }) {
     setStato(null);
 
     try {
-      const dati = await enrichManga(campi.titolo, campi.autore);
+      const dati = await compilaDalTitolo(campi.titolo, campi.autore, { edizione: campi.edizione });
 
-      if (dati?.error) {
+      if (!dati) {
         setStato({ tipo: "errore", testo: "Nessun risultato dalle fonti esterne." });
       } else {
         setCampi((p) => ({
@@ -461,15 +464,17 @@ function Scheda({ serie, tutteLeSerie, onSalvata, onEliminata }) {
           disegnatore: p.disegnatore || dati.disegnatore || "",
           editore: p.editore || dati.editore || "",
           genere: p.genere || dati.genere || "",
+          categoria: p.categoria || dati.categoria || "",
           coverurl: p.coverurl || dati.coverurl || "",
           trama: p.trama || dati.trama || "",
           volumitotali: p.volumitotali || dati.volumitotali || "",
+          costo: p.costo || dati.prezzoCopertina || "",
           statoSerie: p.statoSerie || dati.statoSerie || ""
         }));
 
         setStato({
           tipo: "ok",
-          testo: "Campi vuoti compilati. Controlla e salva."
+          testo: `Campi vuoti compilati. ${provenienza(dati)}`
         });
       }
     } catch {

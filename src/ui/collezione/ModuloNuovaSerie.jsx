@@ -4,7 +4,8 @@ import { Bottone } from "../Controlli";
 import Copertina from "../Copertina";
 import Foglio from "../Foglio";
 import { useAccessoProtetto } from "../../dati/accesso";
-import { creaManga, enrichManga } from "../../services/api";
+import { compilaDalTitolo, provenienza } from "../../dati/compila";
+import { creaManga } from "../../services/api";
 
 /* ==================================================
    NUOVA SERIE
@@ -22,7 +23,15 @@ const CAMPI_VUOTI = {
   trama: "",
   costo: "",
   volumiposseduti: "0",
-  volumitotali: ""
+  volumitotali: "",
+  // Non si vedono nel modulo: li porta «Compila dal titolo» e si salvano con
+  // la serie. L'AnimeClickID la fa entrare nel controllo dei volumi italiani.
+  statoSerie: "",
+  categoria: "",
+  prezzoCopertina: "",
+  titoloOriginale: "",
+  annoInizio: "",
+  animeClickId: ""
 };
 
 /**
@@ -30,8 +39,8 @@ const CAMPI_VUOTI = {
  *
  * Prima l'unico modo era aprire Gestione — pensata per correggere
  * schede che esistono già, non per crearne di nuove da zero. Qui basta
- * il titolo: lo stesso servizio che arricchisce le schede in Gestione
- * compila il resto.
+ * il titolo: AnimeClick (edizione italiana) e AniList compilano il resto,
+ * vedi `dati/compila.js`.
  */
 export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, onCreata }) {
   const eseguiProtetto = useAccessoProtetto();
@@ -41,6 +50,7 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
   const [compilando, setCompilando] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [errore, setErrore] = useState(null);
+  const [nota, setNota] = useState(null);
 
   const cambia = (chiave) => (e) =>
     setCampi((p) => ({ ...p, [chiave]: e.target.value }));
@@ -50,13 +60,16 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
 
     setCompilando(true);
     setErrore(null);
+    setNota(null);
 
     try {
-      const dati = await enrichManga(campi.titolo, campi.autore);
+      const dati = await compilaDalTitolo(campi.titolo, campi.autore, { edizione: campi.edizione });
 
-      if (dati?.error) {
+      if (!dati) {
         setErrore("Non ho trovato niente per questo titolo. Compila a mano.");
       } else {
+        // Quello che hai già scritto tu non si tocca. I campi nascosti invece
+        // seguono l'ultima ricerca: non li puoi correggere a mano.
         setCampi((p) => ({
           ...p,
           autore: p.autore || dati.autore || "",
@@ -65,8 +78,17 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
           genere: p.genere || dati.genere || "",
           coverurl: p.coverurl || dati.coverurl || "",
           trama: p.trama || dati.trama || "",
-          volumitotali: p.volumitotali || dati.volumitotali || ""
+          volumitotali: p.volumitotali || dati.volumitotali || "",
+          costo: p.costo || (dati.prezzoCopertina ? String(dati.prezzoCopertina) : ""),
+          statoSerie: dati.statoSerie || "",
+          categoria: dati.categoria || "",
+          prezzoCopertina: dati.prezzoCopertina || "",
+          titoloOriginale: dati.titoloOriginale || "",
+          annoInizio: dati.annoInizio || "",
+          animeClickId: dati.animeClickId || ""
         }));
+
+        setNota(provenienza(dati));
       }
     } catch {
       setErrore("Il servizio non ha risposto. Riprova fra poco.");
@@ -101,7 +123,14 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
       trama: campi.trama || null,
       costo: campi.costo === "" ? null : Number(campi.costo),
       volumiposseduti: campi.volumiposseduti === "" ? 0 : Number(campi.volumiposseduti),
-      volumitotali: campi.volumitotali === "" ? null : Number(campi.volumitotali)
+      volumitotali: campi.volumitotali === "" ? null : Number(campi.volumitotali),
+      // Solo se «Compila dal titolo» li ha trovati: un campo assente non si scrive.
+      ...(campi.statoSerie && { statoSerie: campi.statoSerie }),
+      ...(campi.categoria && { categoria: campi.categoria }),
+      ...(campi.prezzoCopertina && { prezzoCopertina: Number(campi.prezzoCopertina) }),
+      ...(campi.titoloOriginale && { titoloOriginale: campi.titoloOriginale }),
+      ...(campi.annoInizio && { annoInizio: Number(campi.annoInizio) }),
+      ...(campi.animeClickId && { animeClickId: Number(campi.animeClickId) })
     };
 
     try {
@@ -246,6 +275,12 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
         {errore && (
           <p role="alert" className="text-sm text-ember">
             {errore}
+          </p>
+        )}
+
+        {nota && !errore && (
+          <p role="status" className="text-sm text-ink-muted">
+            {nota}
           </p>
         )}
 

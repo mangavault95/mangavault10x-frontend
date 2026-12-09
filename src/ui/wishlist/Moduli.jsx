@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import Copertina from "../Copertina";
 import { Bottone } from "../Controlli";
-import { enrichManga } from "../../services/api";
+import { compilaDalTitolo } from "../../dati/compila";
 import { cercaFuori } from "../../bibliotecario/esterni";
 
 /* ==================================================
@@ -141,8 +141,8 @@ export function ModuloDesiderio({ valori, onSalva, onAnnulla }) {
 
   /**
    * Compila da solo copertina, trama, generi e numero di volumi
-   * partendo dal titolo. È lo stesso servizio usato per la collezione:
-   * AniList per le immagini, Google Books per i dati d'edizione.
+   * partendo dal titolo. È lo stesso usato per la collezione
+   * (`dati/compila.js`): AnimeClick per l'edizione italiana, AniList per il resto.
    *
    * Titolo e autore passati esplicitamente quando arrivano da un
    * suggerimento scelto in tendina: leggerli da `campi` in quel momento
@@ -157,9 +157,9 @@ export function ModuloDesiderio({ valori, onSalva, onAnnulla }) {
     setAvviso(null);
 
     try {
-      const dati = await enrichManga(titolo, autoreScelto ?? campi.autori);
+      const dati = await compilaDalTitolo(titolo, autoreScelto ?? campi.autori);
 
-      if (dati?.error) {
+      if (!dati) {
         setAvviso("Non ho trovato niente per questo titolo. Compila a mano.");
       } else {
         // I campi già scritti a mano non vengono sovrascritti: quello
