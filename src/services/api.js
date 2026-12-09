@@ -484,6 +484,32 @@ export const enrichManga = (titolo, autore) =>
   request("/api/manga/enrich", { method: "POST", body: { titolo, autore } });
 
 /**
+ * La scheda ITALIANA di una serie, da AnimeClick: trama in italiano, editore,
+ * prezzo di copertina, copertina del volume 1 italiano.
+ *
+ * Non passa dal backend: da Render AnimeClick risponde 403. La chiede la
+ * funzione di Vercel accanto al sito (`api/scheda-italiana.js`), quindi
+ * l'indirizzo è relativo, sullo stesso dominio della pagina. Sul computer di
+ * casa (`npm run dev`) quella funzione non c'è: risponde un errore e si
+ * compila con il solo AniList, come prima.
+ */
+export async function schedaItaliana(titolo, { edizione } = {}) {
+  const parametri = new URLSearchParams({ titolo });
+
+  if (edizione) parametri.set("edizione", edizione);
+
+  const risposta = await fetch(`/api/scheda-italiana?${parametri}`, {
+    signal: AbortSignal.timeout(30000)
+  });
+
+  if (!risposta.ok || !(risposta.headers.get("content-type") || "").includes("json")) {
+    throw new ApiError("AnimeClick non disponibile", risposta.status);
+  }
+
+  return risposta.json();
+}
+
+/**
  * I titoli che i lettori italiani accostano a una serie, letti da
  * AnimeClick.
  *
