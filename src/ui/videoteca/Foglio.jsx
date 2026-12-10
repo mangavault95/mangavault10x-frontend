@@ -188,7 +188,7 @@ export function Progresso({ visti = 0, su = null, className = "" }) {
           {visti}
           {su ? ` / ${su}` : " visti"}
         </span>
-        {completo !== null && <span>{completo}%</span>}
+        {completo !== null && <span className={completo >= 100 ? "text-jade" : undefined}>{completo}%</span>}
       </div>
 
       {/* Quando il fondo scala non si sa, la barra non si disegna ma il
@@ -200,7 +200,12 @@ export function Progresso({ visti = 0, su = null, className = "" }) {
         <div aria-hidden="true" className="h-[3px]" />
       ) : (
         <div className="h-[3px] overflow-hidden rounded-full bg-quaderno-riga">
-          <div className="h-full bg-quaderno-blu" style={{ width: `${completo}%` }} />
+          {/* Viola finché si guarda, verde quando è finita: si vede
+              a colpo d'occhio quali serie sono chiuse. */}
+          <div
+            className={`h-full transition-[width] duration-base ${completo >= 100 ? "bg-jade" : "bg-quaderno-blu"}`}
+            style={{ width: `${completo}%` }}
+          />
         </div>
       )}
     </div>

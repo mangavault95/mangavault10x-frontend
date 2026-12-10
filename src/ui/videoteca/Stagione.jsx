@@ -5,6 +5,24 @@ import ListaEpisodi from "./ListaEpisodi";
 import Stelle from "./Stelle";
 
 /**
+ * Il colore di ogni stato di visione, con i ruoli che i colori hanno già
+ * in tutto il sito: viola ciò che si sta guardando (come ogni «progresso»
+ * e come «in pari» in collezione), verde ciò che è finito (`completa` in
+ * `dati/statoSerie`), rosso ciò che è stato mollato (come «Mollala»).
+ * «Da vedere» e «In pausa» non hanno un ruolo di colore nel sito: restano
+ * neutri, e si distinguono dal fondo pieno e dal testo.
+ */
+const NEUTRO = "border-quaderno-tenue/60 bg-quaderno-tenue/15 text-quaderno-inchiostro";
+
+const COLORI_STATO = {
+  da_vedere: { pillola: NEUTRO, barra: null },
+  in_visione: { pillola: "border-quaderno-blu/60 bg-quaderno-blu/15 text-quaderno-blu", barra: "bg-quaderno-blu" },
+  in_pausa: { pillola: NEUTRO, barra: null },
+  droppata: { pillola: "border-ember/60 bg-ember/15 text-ember", barra: "bg-ember" },
+  completa: { pillola: "border-jade/60 bg-jade/15 text-jade", barra: "bg-jade" }
+};
+
+/**
  * Una stagione dentro la scheda di una serie.
  *
  * Nasce da un problema concreto: AnimeClick tiene Frieren in una scheda
@@ -60,11 +78,20 @@ export default function Stagione({
   const altrui = (stagione.voti || []).filter((v) => Number(v.voto) > 0);
 
   return (
-    <Scheda className="overflow-hidden">
+    <Scheda className="relative overflow-hidden">
+      {/* Un filo di colore sul bordo: lo stato di questa stagione si
+          legge anche a pannello chiuso, scorrendo. */}
+      {COLORI_STATO[stagione.stato_visione]?.barra && (
+        <span
+          aria-hidden="true"
+          className={`absolute inset-y-0 left-0 w-[3px] ${COLORI_STATO[stagione.stato_visione].barra}`}
+        />
+      )}
+
       {/* L'intestazione è tutta cliccabile ma non è un bottone solo:
           dentro ci stanno le stelle e gli stati, che sono comandi loro.
           Il bottone copre il titolo e i numeri, il resto sta accanto. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3">
+      <div className="space-y-2.5 p-3">
         <button
           type="button"
           onClick={apri}
@@ -73,7 +100,7 @@ export default function Stagione({
           // una barra e delle percentuali, e messi in fila fanno
           // un'etichetta che nessuno vorrebbe sentirsi leggere.
           aria-label={sola ? "Gli episodi" : `${nome}: ${stagione.sottotitolo || stagione.titolo}`}
-          className="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu"
+          className="flex w-full min-w-0 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu"
         >
           <span
             aria-hidden="true"
@@ -83,9 +110,13 @@ export default function Stagione({
           </span>
 
           <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-baseline gap-x-2">
+            {/* Il titolo ha tutta la larghezza e non la divide con le
+                stelle: prima, con due voti altrui accanto, la riga delle
+                stelle gli toglieva lo spazio e «Stagione 1» andava a
+                capo lettera per lettera. */}
+            <span className="flex items-center gap-x-2">
               {!sola && (
-                <span className="text-sm font-semibold text-quaderno-inchiostro">{nome}</span>
+                <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-quaderno-inchiostro">{nome}</span>
               )}
 
               <span
@@ -99,17 +130,20 @@ export default function Stagione({
               </span>
 
               {stagione.tipo && stagione.tipo !== "serie_tv" && (
-                <Pillola tono="contorno">{NOMI_TIPO[stagione.tipo] || stagione.tipo}</Pillola>
+                <Pillola tono="contorno" className="shrink-0">{NOMI_TIPO[stagione.tipo] || stagione.tipo}</Pillola>
               )}
             </span>
 
-            <span className="mt-1 block max-w-xs">
+            <span className="mt-1.5 block">
               <Progresso visti={spuntati.size} su={su} />
             </span>
           </span>
         </button>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Il voto sta sotto, allineato al titolo: le stelle hanno la loro
+            riga e i voti degli altri vanno a capo se non ci stanno, come
+            pastiglie, invece di spingere via tutto il resto. */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-[1.375rem]">
           {comandi ? (
             <Stelle
               voto={stagione.voto}
@@ -126,9 +160,16 @@ export default function Stagione({
           )}
 
           {stagione.comandi !== false && altrui.length > 1 && (
-            <span className="font-numeric text-xs text-quaderno-tenue">
-              {altrui.map((v) => `${v.nickname} ★${formattaVoto(v.voto)}`).join(" · ")}
-            </span>
+            <ul className="flex flex-wrap gap-1.5" aria-label="Voti degli altri">
+              {altrui.map((v) => (
+                <li
+                  key={v.nickname}
+                  className="rounded-full bg-quaderno-carta px-2 py-0.5 font-numeric text-micro text-quaderno-tenue"
+                >
+                  {v.nickname} <span className="text-quaderno-blu">★ {formattaVoto(v.voto)}</span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>
@@ -149,7 +190,7 @@ export default function Stagione({
                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu
                   ${
                     acceso
-                      ? "bg-quaderno-blu text-quaderno-su-blu"
+                      ? `border ${COLORI_STATO[chiave]?.pillola ?? NEUTRO}`
                       : "border border-quaderno-riga text-quaderno-tenue hover:text-quaderno-inchiostro"
                   }`}
               >
