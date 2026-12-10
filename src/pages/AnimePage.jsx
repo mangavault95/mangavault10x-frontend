@@ -79,32 +79,36 @@ export default function AnimePage() {
 
   const puoiScrivere = Boolean(utente);
 
+  const contaVisti = (s) => (s.episodi || []).filter((e) => e.visto).length;
+  const contaTutti = (s) => (s.episodi || []).filter((e) => e.numero > 0).length;
+
   /**
-   * Quale stagione si apre da sola.
+   * La stagione che stai guardando: quella cominciata e non finita, che
+   * è dove si torna nove volte su dieci. Se ce n'è una già finita prima
+   * e la prossima è da cominciare, è quella. Non si apre da sola — le
+   * stagioni stanno tutte chiuse, uguali, e si apre quella che si vuole
+   * — ma lei lampeggia, e lì vanno i commenti se non ne apri un'altra.
    *
-   * Quella cominciata e non finita, che è dove si torna nove volte su
-   * dieci. Se sono tutte finite o tutte da cominciare, l'ultima: chi
-   * apre una serie conclusa di solito vuole l'ultima puntata, non la
-   * prima di dieci anni fa.
+   * Si conta a blocchi e non a schede: due blocchi della stessa scheda
+   * hanno lo stesso `episodi_visti` complessivo, e fidarsi di quello
+   * indicherebbe sempre il primo.
    */
-  const apertaChiave = useMemo(() => {
-    if (apertaScelta) return apertaScelta;
+  const inVisioneChiave = useMemo(() => {
+    const inCorso = stagioni.find((s) => contaVisti(s) > 0 && contaVisti(s) < contaTutti(s));
 
-    // Le stagioni si contano a blocchi e non a schede, quindi si
-    // guarda dentro l'elenco di ciascuno: due blocchi della stessa
-    // scheda hanno lo stesso `episodi_visti` complessivo, e fidarsi di
-    // quello aprirebbe sempre il primo.
-    const contaVisti = (s) => (s.episodi || []).filter((e) => e.visto).length;
-    const contaTutti = (s) => (s.episodi || []).filter((e) => e.numero > 0).length;
+    if (inCorso) return inCorso.stato_visione === "in_visione" ? inCorso.chiave : null;
 
-    const inCorsoOra = stagioni.find(
-      (s) => contaVisti(s) > 0 && contaVisti(s) < contaTutti(s)
-    );
+    const prossima = stagioni.find((s, i) => contaVisti(s) === 0 && i > 0 && contaVisti(stagioni[i - 1]) > 0);
 
-    const daCominciare = stagioni.find((s) => contaVisti(s) === 0);
+    return prossima?.stato_visione === "in_visione" ? prossima.chiave : null;
+  }, [stagioni]);
 
-    return (inCorsoOra || daCominciare || stagioni[stagioni.length - 1])?.chiave ?? null;
-  }, [apertaScelta, stagioni]);
+  // Aperta: solo quella scelta con un tocco. `null` = tutte chiuse.
+  const apertaChiave = apertaScelta;
+
+  // I commenti vanno sulla scheda della stagione aperta, o su quella che
+  // stai guardando, o sulla prima.
+  const commentiChiave = apertaScelta ?? inVisioneChiave ?? stagioni[0]?.chiave ?? null;
 
   /** Aggiorna le spunte di una stagione senza ricaricare tutta la scheda. */
   function aggiornaSpunte(stagioneId, cambio) {
@@ -562,9 +566,9 @@ export default function AnimePage() {
                   tutte={stagioni}
                   sola={sola}
                   aperta={stagione.chiave === apertaChiave}
-                  apri={() =>
-                    setApertaScelta(stagione.chiave === apertaChiave ? "nessuna" : stagione.chiave)
-                  }
+                  apri={() => setApertaScelta(stagione.chiave === apertaChiave ? null : stagione.chiave)}
+                  lampeggia={stagione.chiave === inVisioneChiave}
+                  condivisa={stagioni.filter((s) => s.id === stagione.id).length > 1}
                   puoiScrivere={puoiScrivere}
                   azione={azione}
                   alCambio={(cambio) => aggiornaSpunte(stagione.id, cambio)}
@@ -593,9 +597,8 @@ export default function AnimePage() {
           <Blocco titolo="Commenti">
             <NoteAnime
               // Il commento si scrive sulla scheda della stagione
-              // aperta: è quella di cui si sta parlando. Chiuse tutte,
-              // vale la prima.
-              animeId={stagioni.find((s) => s.chiave === apertaChiave)?.id ?? prima.id}
+              // aperta (o su quella che stai guardando, o sulla prima).
+              animeId={stagioni.find((s) => s.chiave === commentiChiave)?.id ?? prima.id}
               note={note}
               utente={utente}
               alCambio={ricarica}
