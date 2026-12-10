@@ -5,6 +5,7 @@ import Copertina from "../Copertina";
 import Foglio from "../Foglio";
 import { useAccessoProtetto } from "../../dati/accesso";
 import { compilaDalTitolo, provenienza } from "../../dati/compila";
+import { avvisa } from "../../dati/avvisi";
 import { creaManga } from "../../services/api";
 
 /* ==================================================
@@ -142,6 +143,26 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
 
     try {
       const risposta = await eseguiProtetto(() => creaManga(corpo));
+
+      // Gli acquisti entrano in «Il vostro mese»: si dice quanti, o si avvisa se
+      // non sono entrati. Un server non ancora aggiornato non manda il campo, e
+      // senza questa riga la serie sembrerebbe a posto con il mese vuoto.
+      if (corpo.volumiposseduti > 0 && compratiOggi) {
+        const registrati = risposta?.acquistiRegistrati;
+
+        if (Array.isArray(registrati) && registrati.length > 0) {
+          avvisa({
+            testo: `${corpo.titolo}: ${registrati.length === 1 ? "1 volume registrato" : `${registrati.length} volumi registrati`} in «Il vostro mese»`,
+            durata: 6000
+          });
+        } else {
+          avvisa({
+            testo: `${corpo.titolo} è stata aggiunta, ma i volumi NON sono entrati in «Il vostro mese»: il server non è aggiornato.`,
+            tono: "errore",
+            durata: 12000
+          });
+        }
+      }
 
       onCreata();
       onChiuso();
