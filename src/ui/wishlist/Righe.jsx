@@ -47,35 +47,37 @@ function Miniatura({ src, ripiego = null }) {
   );
 }
 
-export function RigaSpesa({ a, idSerie, copertina, ripiego, titolo, sotto, sottoColore = "text-ink-muted", avviso, prezzo, occupato, inAttesa = false, onAnnulla, onPreso }) {
+export function RigaSpesa({ a, idSerie, copertina, ripiego, titolo, sotto, sottoColore = "text-ink-muted", avviso, prezzo, occupato, spuntato = false, onPreso }) {
   const ripiegoGiusto = useRipiegoSerie(idSerie, ripiego);
 
   return (
     <li className="flex items-center gap-3 py-2.5">
-      <Link to={a} className={`flex min-w-0 flex-1 items-center gap-3 transition-opacity duration-quick ${inAttesa ? "opacity-50" : ""}`}>
+      <Link to={a} className={`flex min-w-0 flex-1 items-center gap-3 transition-opacity duration-quick ${spuntato ? "opacity-50" : ""}`}>
         <Miniatura src={copertina} ripiego={ripiegoGiusto} />
 
         <div className="min-w-0 flex-1">
-          <p className={`line-clamp-2 text-corpo font-semibold leading-snug text-ink-bright ${inAttesa ? "line-through" : ""}`}>{titolo}</p>
+          <p className={`line-clamp-2 text-corpo font-semibold leading-snug text-ink-bright ${spuntato ? "line-through" : ""}`}>{titolo}</p>
           {/* Due righe e non una: «l'ultimo uscito, poi sei in p…» e «te ne
               mancano 2 per esse…» perdevano la parte che serve. */}
-          <p className={`line-clamp-2 text-xs ${sottoColore}`}>{inAttesa ? "Preso: lo registro tra poco" : sotto}</p>
-          {avviso && !inAttesa && <p className="line-clamp-2 text-xs text-ember">{avviso}</p>}
+          <p className={`line-clamp-2 text-xs ${sottoColore}`}>{spuntato ? "Preso e registrato" : sotto}</p>
+          {avviso && !spuntato && <p className="line-clamp-2 text-xs text-ember">{avviso}</p>}
         </div>
       </Link>
 
-      {prezzo ? <span className="shrink-0 font-numeric text-sm font-semibold text-ambra">{euro(prezzo)}</span> : null}
+      {prezzo && !spuntato ? <span className="shrink-0 font-numeric text-sm font-semibold text-ambra">{euro(prezzo)}</span> : null}
 
       {onPreso && (
         <button
           type="button"
-          onClick={inAttesa ? onAnnulla : onPreso}
+          onClick={onPreso}
           disabled={occupato}
+          aria-pressed={spuntato}
+          title={spuntato ? "Togli la spunta" : "L'ho preso"}
           className={`shrink-0 rounded-card px-3 py-2 text-sm font-semibold transition-transform duration-quick active:scale-95 disabled:opacity-60 ${
-            inAttesa ? "bg-brass-400 text-void" : "bg-glass-2 text-ink-bright"
+            spuntato ? "bg-brass-400 text-void" : "bg-glass-2 text-ink-bright"
           }`}
         >
-          {occupato ? "…" : inAttesa ? "Annulla" : "Preso"}
+          {occupato ? "…" : spuntato ? "✓ Preso" : "Preso"}
         </button>
       )}
     </li>
@@ -86,10 +88,10 @@ export function RigaSpesa({ a, idSerie, copertina, ripiego, titolo, sotto, sotto
  * Una serie, una riga: copertina, titolo e quanti/quali volumi mancano.
  * Il tocco apre il riquadro con i numeri da segnare.
  */
-export function CartaMancanti({ serie, numeri, onApri }) {
+export function CartaMancanti({ serie, numeri, presi = 0, primo = Math.min(...numeri), onApri }) {
   const tutti = numeri.length;
   // Il primo volume che manca: è quello che si va a comprare.
-  const delVolume = useCopertinaVolume(serie.id, Math.min(...numeri), serie.copertina, 128);
+  const delVolume = useCopertinaVolume(serie.id, primo, serie.copertina, 128);
 
   return (
     <li>
@@ -100,14 +102,19 @@ export function CartaMancanti({ serie, numeri, onApri }) {
 
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 text-corpo font-semibold leading-snug text-ink-bright">{serie.titolo}</p>
-          <p className="text-xs text-ink-muted">
-            {tutti === 1 ? "Manca" : "Mancano"} {plurale(tutti, "volume", "volumi")}
-            {": "}
-            <span className="font-numeric text-ink-bright">{intervalliVolumi(numeri)}</span>
-          </p>
+          {tutti > 0 ? (
+            <p className="text-xs text-ink-muted">
+              {tutti === 1 ? "Manca" : "Mancano"} {plurale(tutti, "volume", "volumi")}
+              {": "}
+              <span className="font-numeric text-ink-bright">{intervalliVolumi(numeri)}</span>
+              {presi > 0 && <span> · {presi === 1 ? "1 preso ora" : `${presi} presi ora`}</span>}
+            </p>
+          ) : (
+            <p className="text-xs text-jade">✓ Presi tutti</p>
+          )}
         </div>
 
-        {serie.costo ? (
+        {serie.costo && tutti > 0 ? (
           <span className="shrink-0 font-numeric text-sm font-semibold text-ambra">{euro(serie.costo * tutti)}</span>
         ) : null}
       </button>
@@ -115,8 +122,12 @@ export function CartaMancanti({ serie, numeri, onApri }) {
   );
 }
 
-/** Il riquadro con un tondino per numero: toccarlo vuol dire «preso». */
-export function PopupVolumi({ serie, numeri, inAttesa, prendendo, soloLettura, onSegna, onAnnulla, onChiudere }) {
+/**
+ * Il riquadro con un tondino per numero: un tocco vuol dire «preso» e si
+ * registra subito. Un numero spuntato si tocca di nuovo per togliere la
+ * spunta: lì la pagina chiede conferma, perché annulla un acquisto.
+ */
+export function PopupVolumi({ serie, numeri, spuntati, prendendo, soloLettura, onSegna, onChiudere }) {
   return (
     <Foglio
       titolo={serie.titolo}
@@ -127,28 +138,31 @@ export function PopupVolumi({ serie, numeri, inAttesa, prendendo, soloLettura, o
           <div className="mt-1 flex flex-wrap gap-2">
             {numeri.map((n) => {
               const chiave = `${serie.id}:${n}`;
-              const inCoda = inAttesa.has(chiave);
+              const spuntato = spuntati.has(chiave);
 
               return (
                 <button
                   key={n}
                   type="button"
                   disabled={soloLettura || prendendo === chiave}
-                  onClick={() => (inCoda ? onAnnulla(chiave) : onSegna(n))}
-                  title={inCoda ? "Annulla" : `Ho preso il ${n}`}
+                  onClick={() => onSegna(n)}
+                  aria-pressed={spuntato}
+                  title={spuntato ? "Togli la spunta" : `Ho preso il ${n}`}
                   className={`grid h-11 min-w-11 place-items-center rounded-card px-2 font-numeric text-sm font-semibold transition-transform duration-quick active:scale-95 disabled:opacity-60 ${
-                    inCoda ? "bg-brass-400 text-void line-through" : "bg-glass-2 text-ink-bright"
+                    spuntato ? "bg-brass-400 text-void" : "bg-glass-2 text-ink-bright"
                   }`}
                 >
-                  {n}
+                  {prendendo === chiave ? "…" : spuntato ? `✓ ${n}` : n}
                 </button>
               );
             })}
           </div>
 
-          <p className="mt-3 text-xs text-ink-muted">
-            Il segno si registra dopo 5 secondi: tocca di nuovo il numero per annullare.
-          </p>
+          {!soloLettura && (
+            <p className="mt-3 text-xs text-ink-muted">
+              Un tocco registra l'acquisto. Per togliere una spunta tocca di nuovo il numero: ti chiedo conferma.
+            </p>
+          )}
     </Foglio>
   );
 }

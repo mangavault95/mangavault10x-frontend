@@ -54,6 +54,9 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
   // Separato da `errore`: quello di «Compila» si legge in cima, accanto al
   // bottone; quello del salvataggio in fondo, accanto ad «Aggiungi».
   const [erroreCompila, setErroreCompila] = useState(null);
+  // I volumi con cui nasce la serie sono acquisti di oggi e contano in «Il
+  // vostro mese». Chi sta solo catalogando volumi che aveva già lo toglie.
+  const [compratiOggi, setCompratiOggi] = useState(true);
 
   const cambia = (chiave) => (e) =>
     setCampi((p) => ({ ...p, [chiave]: e.target.value }));
@@ -133,7 +136,8 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
       ...(campi.prezzoCopertina && { prezzoCopertina: Number(campi.prezzoCopertina) }),
       ...(campi.titoloOriginale && { titoloOriginale: campi.titoloOriginale }),
       ...(campi.annoInizio && { annoInizio: Number(campi.annoInizio) }),
-      ...(campi.animeClickId && { animeClickId: Number(campi.animeClickId) })
+      ...(campi.animeClickId && { animeClickId: Number(campi.animeClickId) }),
+      ...(!compratiOggi && { senzaAcquisto: true })
     };
 
     try {
@@ -276,6 +280,17 @@ export function ModuloNuovaSerie({ tutteLeSerie, titoloIniziale = "", onChiuso, 
             valore={campi.volumiposseduti}
             onChange={cambia("volumiposseduti")}
           />
+          {Number(campi.volumiposseduti) > 0 && (
+            <label className="flex items-center gap-2.5 text-sm text-ink-bright sm:col-span-2">
+              <input
+                type="checkbox"
+                checked={compratiOggi}
+                onChange={(e) => setCompratiOggi(e.target.checked)}
+                className="h-5 w-5 accent-brass-400"
+              />
+              Li ho comprati oggi <span className="text-ink-muted">(contano in «Il vostro mese»)</span>
+            </label>
+          )}
           <CampoModulo
             etichetta="Volumi totali"
             tipo="number"

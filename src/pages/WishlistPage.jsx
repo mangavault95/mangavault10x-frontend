@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import Pagina from "../ui/Pagina";
 import Icon from "../app/Icon";
 import { Bottone, CampoRicerca } from "../ui/Controlli";
@@ -9,6 +9,7 @@ import { useAccessoProtetto } from "../dati/accesso";
 import { useCollezione } from "../dati/collezione";
 import {
   addToWishlist,
+  annullaAcquisti,
   deleteWishlistItem,
   getUsciteManga,
   getWishlist,
@@ -17,6 +18,7 @@ import {
   updateWishlistItem
 } from "../services/api";
 import { vibra } from "../dati/tatto";
+import { chiedi } from "../dati/conferme";
 import { chiudibile, euro, numeriMancantiUsciti } from "../dati/serie";
 import {
   Mucchio,
@@ -41,7 +43,10 @@ import { ModuloComprato, ModuloDesiderio } from "../ui/wishlist/Moduli";
  *   DESIDERI         le serie che non avete ancora, come prima
  *
  * e in fondo quanto costano le prime due. «Preso» registra l'acquisto
- * come il bot di Telegram; Modifica ed Elimina stanno sotto i puntini.
+ * come il bot di Telegram, subito, con un tocco solo (10/12/2026: prima
+ * aspettava cinque secondi con «Annulla»). Il volume resta in lista
+ * spuntato, e la conferma si chiede solo per togliere la spunta, che
+ * annulla l'acquisto. Modifica ed Elimina stanno sotto i puntini.
  *
  * Dei desideri il modulo fa il lavoro pesante: basta il titolo, il resto
  * lo cerca il bottone «Compila» con lo stesso servizio delle schede.
@@ -84,19 +89,23 @@ export default function WishlistPage() {
   const [daComprare, setDaComprare] = useState(null);
   const [nota, setNota] = useState(null);
 
-  // Le uscite e le serie quasi complete. Quello che si segna «preso»
-  // sparisce subito da qui, senza aspettare che tornino le liste.
+  // Le uscite e le serie quasi complete.
   const { serie: collezione, ricarica: ricaricaCollezione } = useCollezione();
   const uscite = useRisorsa(() => getUsciteManga(14), { chiave: "uscite:14" });
-  const [presi, setPresi] = useState(() => new Set());
+
+  // I volumi spuntati in questa visita: chiave «serie:numero» → gli id degli
+  // acquisti scritti, che servono per annullarli. Restano in lista, spuntati,
+  // finché non si lascia la pagina: così la spunta si può ancora togliere.
+  const [spuntati, setSpuntati] = useState(() => new Map());
   const [prendendo, setPrendendo] = useState(null);
 
   const escono = useMemo(
-    () => (uscite.dati?.uscite || []).filter((u) => u.stato !== "gia" && !presi.has(`${u.serie.id}:${u.numero}`)),
-    [uscite.dati, presi]
+    () => (uscite.dati?.uscite || []).filter((u) => u.stato !== "gia" || spuntati.has(`${u.serie.id}:${u.numero}`)),
+    [uscite.dati, spuntati]
   );
 
-  // Una carta per serie, con i numeri che mancano FRA QUELLI GIÀ USCITI.
+  // Una carta per serie, con i numeri che mancano FRA QUELLI GIÀ USCITI,
+  // più quelli spuntati adesso (la collezione ricaricata li ha già in casa).
   // I volumi in arrivo stanno solo in «Escono ora»: qui non compaiono,
   // né come mancanti né nel conto.
   const perChiudere = useMemo(() => {
@@ -105,85 +114,40 @@ export default function WishlistPage() {
     return (collezione || [])
       // Smessa = non la compriamo più: i buchi restano, ma non sono spesa.
       .filter((s) => !s.droppato && !s.smessa)
-      .map((s) => ({
-        serie: s,
-        numeri: numeriMancantiUsciti(s).filter((n) => !presi.has(`${s.id}:${n}`) && !inUscita.has(`${s.id}:${n}`))
-      }))
+      .map((s) => {
+        const appenaPresi = [...spuntati.keys()]
+          .filter((k) => k.startsWith(`${s.id}:`))
+          .map((k) => Number(k.split(":")[1]));
+        const numeri = [...new Set([...numeriMancantiUsciti(s), ...appenaPresi])]
+          .filter((n) => !inUscita.has(`${s.id}:${n}`))
+          .sort((x, y) => x - y);
+
+        return { serie: s, numeri };
+      })
       .filter((c) => c.numeri.length > 0)
       // Le più vicine alla fine per prime, a parità quelle più avanti.
       .sort((a, b) => a.numeri.length - b.numeri.length || b.serie.posseduti - a.serie.posseduti);
-  }, [collezione, escono, presi]);
+  }, [collezione, escono, spuntati]);
 
   // La serie di cui è aperto il riquadro con i numeri da segnare.
   const [apertaId, setApertaId] = useState(null);
 
-  // «Preso» non scrive subito: la riga si segna e per cinque secondi c'è
-  // «Annulla». Un tocco sbagliato mentre si scorre la lista non registra
-  // un acquisto che poi andrebbe tolto a mano dalla scheda.
-  const [inAttesa, setInAttesa] = useState(() => new Set());
-  const coda = useRef(new Map());
-
+  /** Un tocco: se non è spuntato si registra subito; se lo è, si chiede prima di annullare. */
   const segna = (serieId, numero, titolo) => {
     const chiave = `${serieId}:${numero}`;
 
-    vibra("conferma");
+    if (prendendo) return;
 
-    if (coda.current.has(chiave)) return;
-
-    setNota(null);
-    setProblema(null);
-
-    const esegui = async () => {
-      coda.current.delete(chiave);
-      await preso(serieId, numero, titolo);
-      setInAttesa((a) => {
-        const n = new Set(a);
-
-        n.delete(chiave);
-
-        return n;
-      });
-    };
-
-    coda.current.set(chiave, { timer: setTimeout(esegui, 5000), esegui });
-    setInAttesa((a) => new Set(a).add(chiave));
+    if (spuntati.has(chiave)) togli(chiave, titolo, numero);
+    else preso(serieId, numero, titolo);
   };
-
-  const annullaSegno = (chiave) => {
-    const voce = coda.current.get(chiave);
-
-    if (!voce) return;
-
-    clearTimeout(voce.timer);
-    coda.current.delete(chiave);
-    setInAttesa((a) => {
-      const n = new Set(a);
-
-      n.delete(chiave);
-
-      return n;
-    });
-  };
-
-  // Lasciando la pagina con un «Preso» in sospeso lo registro subito:
-  // perderlo in silenzio sarebbe peggio che anticiparlo di qualche secondo.
-  useEffect(() => {
-    const voci = coda.current;
-
-    return () => {
-      for (const voce of voci.values()) {
-        clearTimeout(voce.timer);
-        voce.esegui();
-      }
-    };
-  }, []);
 
   const chiaveUscita = (u) => `${u.serie.id}:${u.numero}`;
-  // I numeri già segnati «preso» (in attesa dei 5 secondi) non contano più.
-  const ancoraDaPrendere = (c) => c.numeri.filter((n) => !inAttesa.has(`${c.serie.id}:${n}`));
+  // I numeri già spuntati non contano più nella spesa.
+  const ancoraDaPrendere = (c) => c.numeri.filter((n) => !spuntati.has(`${c.serie.id}:${n}`));
 
   const daSpendere = {
-    uscite: escono.filter((u) => !inAttesa.has(chiaveUscita(u))),
+    uscite: escono.filter((u) => !spuntati.has(chiaveUscita(u))),
     chiudere: perChiudere.map((c) => ({ ...c, numeri: ancoraDaPrendere(c) }))
   };
 
@@ -204,17 +168,53 @@ export default function WishlistPage() {
   async function preso(serieId, numero, titolo) {
     const chiave = `${serieId}:${numero}`;
 
+    vibra("conferma");
     setProblema(null);
     setNota(null);
     setPrendendo(chiave);
 
     try {
-      await eseguiProtetto(() => registraAcquisto(serieId, { volumi: [numero] }));
-      setPresi((p) => new Set(p).add(chiave));
+      const esito = await eseguiProtetto(() => registraAcquisto(serieId, { volumi: [numero] }));
+
+      setSpuntati((m) => new Map(m).set(chiave, (esito?.acquisti || []).map(Number)));
       setNota(`${titolo} ${numero} registrato.`);
       ricaricaCollezione();
     } catch (e) {
       if (!e?.annullato) setProblema(`${titolo} ${numero} non è stato registrato.`);
+    } finally {
+      setPrendendo(null);
+    }
+  }
+
+  async function togli(chiave, titolo, numero) {
+    const ok = await chiedi({
+      titolo: `Togliere la spunta da ${titolo} ${numero}?`,
+      testo: "L'acquisto viene annullato e il volume torna fra quelli da comprare.",
+      conferma: "Togli la spunta"
+    });
+
+    if (!ok) return;
+
+    setProblema(null);
+    setNota(null);
+    setPrendendo(chiave);
+
+    try {
+      const ids = spuntati.get(chiave) || [];
+
+      if (ids.length) await eseguiProtetto(() => annullaAcquisti(ids));
+
+      setSpuntati((m) => {
+        const n = new Map(m);
+
+        n.delete(chiave);
+
+        return n;
+      });
+      setNota(`${titolo} ${numero}: acquisto annullato.`);
+      ricaricaCollezione();
+    } catch (e) {
+      if (!e?.annullato) setProblema(`Non sono riuscito ad annullare ${titolo} ${numero}.`);
     } finally {
       setPrendendo(null);
     }
@@ -420,8 +420,7 @@ export default function WishlistPage() {
                 avviso={u.stato === "manca" ? `prima te ne ${u.mancanti === 1 ? "manca 1" : `mancano ${u.mancanti}`}` : null}
                 prezzo={u.serie.prezzo_stimato}
                 occupato={prendendo === `${u.serie.id}:${u.numero}`}
-                inAttesa={inAttesa.has(chiaveUscita(u))}
-                onAnnulla={() => annullaSegno(chiaveUscita(u))}
+                spuntato={spuntati.has(chiaveUscita(u))}
                 onPreso={bibliotecaSolaLettura ? null : () => segna(u.serie.id, u.numero, u.serie.titolo)}
               />
             ))}
@@ -437,7 +436,14 @@ export default function WishlistPage() {
             voci.length > 0 && (
               <Mucchio key={titolo} titolo={titolo}>
                 {voci.map((c) => (
-                  <CartaMancanti key={`c${c.serie.id}`} serie={c.serie} numeri={c.numeri} onApri={() => setApertaId(Number(c.serie.id))} />
+                  <CartaMancanti
+                    key={`c${c.serie.id}`}
+                    serie={c.serie}
+                    numeri={ancoraDaPrendere(c)}
+                    presi={c.numeri.length - ancoraDaPrendere(c).length}
+                    primo={Math.min(...c.numeri)}
+                    onApri={() => setApertaId(Number(c.serie.id))}
+                  />
                 ))}
               </Mucchio>
             )
@@ -447,11 +453,10 @@ export default function WishlistPage() {
           <PopupVolumi
             serie={serieAperta.serie}
             numeri={serieAperta.numeri}
-            inAttesa={inAttesa}
+            spuntati={spuntati}
             prendendo={prendendo}
             soloLettura={bibliotecaSolaLettura}
             onSegna={(n) => segna(Number(serieAperta.serie.id), n, serieAperta.serie.titolo)}
-            onAnnulla={annullaSegno}
             onChiudere={() => setApertaId(null)}
           />
         )}

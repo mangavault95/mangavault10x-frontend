@@ -28,7 +28,8 @@ export function ModuloComprato({ elemento, onConferma, onAnnulla }) {
   const [campi, setCampi] = useState({
     volumiPosseduti: totaliNoti ? String(totaliNoti) : "1",
     volumiTotali: totaliNoti ? String(totaliNoti) : "",
-    edizione: ""
+    edizione: "",
+    prezzoVolume: ""
   });
 
   const [inCorso, setInCorso] = useState(false);
@@ -47,7 +48,9 @@ export function ModuloComprato({ elemento, onConferma, onAnnulla }) {
       await onConferma({
         volumiPosseduti: Number(campi.volumiPosseduti) || 0,
         volumiTotali: Number(campi.volumiTotali) || 0,
-        edizione: campi.edizione.trim()
+        edizione: campi.edizione.trim(),
+        // Il prezzo di un volume: diventa la spesa di «Il vostro mese».
+        prezzoVolume: campi.prezzoVolume === "" ? null : Number(String(campi.prezzoVolume).replace(",", "."))
       });
     } finally {
       setInCorso(false);
@@ -95,6 +98,17 @@ export function ModuloComprato({ elemento, onConferma, onAnnulla }) {
             />
 
             <Campo
+              etichetta="Prezzo al volume €"
+              tipo="number"
+              inputMode="decimal"
+              step="0.01"
+              min="0"
+              valore={campi.prezzoVolume}
+              onChange={cambia("prezzoVolume")}
+              placeholder="es. 5,90"
+            />
+
+            <Campo
               etichetta="Edizione"
               valore={campi.edizione}
               onChange={cambia("edizione")}
@@ -104,6 +118,7 @@ export function ModuloComprato({ elemento, onConferma, onAnnulla }) {
           </div>
 
           <p className="text-xs text-ink-muted">
+            I volumi che hai entrano fra gli acquisti di oggi, in «Il vostro mese».
             L'edizione tiene separate due versioni della stessa serie: senza, la
             seconda che compri sembrerebbe quella che hai già.
           </p>
