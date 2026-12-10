@@ -133,6 +133,38 @@ function quanteDentro(scheda) {
  * si possa votare una stagione per volta, e cambiarne una le
  * cambierebbe tutte.
  */
+/**
+ * Lo stato di visione di UNA stagione.
+ *
+ * Il database tiene lo stato per scheda, non per pezzo: quando una scheda
+ * è tagliata in più stagioni, «In visione» o «Finita» varrebbe per tutte
+ * e due. Qui lo si ricava dalle puntate, che sono per stagione:
+ *
+ *   - una stagione vista tutta, e che non è l'ultima, è finita: dopo di
+ *     lei ce n'è un'altra, quindi non può essere «in corso»;
+ *   - una stagione senza nessuna puntata vista non è in visione, è da
+ *     vedere (a meno che l'abbiano messa in pausa o mollata);
+ *   - una stagione a metà è in visione (se la scheda risultava «da
+ *     vedere» o «finita» per le altre parti).
+ *
+ * Con una stagione sola per scheda vale lo stato salvato, com'è sempre
+ * stato. `bloccato` dice che lo stato è deciso dalle puntate e i
+ * pulsanti non hanno niente da cambiare: vista tutta e non ultima.
+ */
+export function statoDelBlocco({ salvato, visti, totali, ultimo, unico }) {
+  if (unico) return { stato: salvato, bloccato: false };
+
+  if (totali > 0 && visti === totali && (!ultimo || salvato === "completa")) {
+    return { stato: "completa", bloccato: !ultimo };
+  }
+
+  if (visti === 0) {
+    return { stato: salvato === "in_visione" || salvato === "completa" ? "da_vedere" : salvato, bloccato: false };
+  }
+
+  return { stato: salvato === "da_vedere" || salvato === "completa" ? "in_visione" : salvato, bloccato: false };
+}
+
 export function stagioniDi(schede) {
   const blocchi = [];
 
@@ -158,8 +190,20 @@ export function stagioniDi(schede) {
 
       const ultimo = fetta.length ? fetta[fetta.length - 1].numero : da;
 
+      const { stato, bloccato } = statoDelBlocco({
+        salvato: scheda.stato_visione,
+        visti: fetta.filter((e) => e.numero > 0 && e.visto).length,
+        totali: fetta.filter((e) => e.numero > 0).length,
+        ultimo: posizione === confini.length - 1,
+        unico: confini.length === 1
+      });
+
       blocchi.push({
         ...scheda,
+        // Lo stato di QUESTA stagione (vedi `statoDelBlocco`); quello
+        // della scheda resta in `stato_visione`.
+        stato_blocco: stato,
+        stato_bloccato: bloccato,
         chiave: `${scheda.id}-${da}`,
         episodi: fetta,
         comandi: primo,
