@@ -1,8 +1,7 @@
 import { Pillola, Scheda } from "./Foglio";
-import { NOMI_STATO, NOMI_TIPO, formattaVoto } from "./formati";
+import { NOMI_STATO, NOMI_TIPO } from "./formati";
 import { etichettaStagione } from "../../dati/videoteca";
 import ListaEpisodi from "./ListaEpisodi";
-import Stelle from "./Stelle";
 
 /**
  * Il colore di ogni stato di visione, con i ruoli che i colori hanno già
@@ -54,7 +53,6 @@ export default function Stagione({
   puoiScrivere,
   azione,
   alCambio,
-  alVoto,
   alStato,
   // Togliere QUESTA parte, non la serie. Arriva solo quando ha senso:
   // con una parte sola il comando è già in cima alla pagina e vale per
@@ -66,16 +64,16 @@ export default function Stagione({
   // È la stagione che stai guardando: il bordo lampeggia una volta
   // sola, quando la pagina si apre, per dire «eri qui».
   lampeggia = false,
-  // Questa scheda è tagliata in più stagioni: voto e stato sono della
-  // scheda e non del pezzo, quindi cambiarli qui li cambia anche nelle
-  // altre. Va detto, altrimenti sembrerebbero due voti diversi.
+  // Questa scheda è tagliata in più stagioni: lo stato è della scheda e
+  // non del pezzo, quindi cambiarlo qui lo cambia anche nelle altre. Va
+  // detto, altrimenti sembrerebbero due stati diversi.
   condivisa = false
 }) {
   const episodi = stagione.episodi || [];
   const spuntati = new Set(episodi.filter((e) => e.visto).map((e) => e.numero));
 
-  // Ogni stagione mostra SEMPRE voto e stato, anche quando non sono
-  // ancora stati dati: una riga che sparisce non si può compilare, e due
+  // Ogni stagione mostra SEMPRE lo stato, anche quando non è ancora
+  // stato dato: una riga che sparisce non si può compilare, e due
   // stagioni di altezza diversa sembrano una sana e una rotta.
   const comandi = puoiScrivere;
 
@@ -84,7 +82,6 @@ export default function Stagione({
   const percento = su ? Math.min(100, Math.round((spuntati.size / su) * 100)) : null;
 
   const nome = etichettaStagione(stagione, indice, tutte);
-  const altrui = (stagione.voti || []).filter((v) => Number(v.voto) > 0);
 
   return (
     <Scheda className={`relative overflow-hidden ${lampeggia ? "bordo-lampeggia" : ""}`}>
@@ -150,60 +147,33 @@ export default function Stagione({
           </span>
         </button>
 
-        {/* Voto e stato: stesse due righe su ogni stagione, piene o
-            vuote. Il voto a sinistra, quelli degli altri a destra sulla
-            stessa riga (si accorciano se non ci stanno, non vanno a
-            capo e non allungano la scheda). */}
-        {comandi ? (
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-3">
-              <Stelle
-                voto={stagione.voto}
-                alVoto={alVoto}
-                disabilitato={azione === `voto-${stagione.id}`}
-                dimensione={20}
-              />
+        {/* Lo stato di visione: stessa riga su ogni stagione, scelto o
+            no. Il voto non c'è: è della serie, e sta in cima alla pagina. */}
+        {comandi && (
+          <div className="flex flex-wrap gap-1">
+            {Object.entries(NOMI_STATO).map(([chiave, etichetta]) => {
+              const acceso = stagione.stato_visione === chiave;
 
-              {altrui.length > 1 && (
-                <span
-                  className="min-w-0 truncate font-numeric text-micro text-quaderno-tenue"
-                  aria-label="Voti degli altri"
+              return (
+                <button
+                  key={chiave}
+                  type="button"
+                  onClick={() => alStato(chiave)}
+                  disabled={azione === `stato-${stagione.id}`}
+                  aria-pressed={acceso}
+                  className={`rounded-full px-1.5 py-0.5 text-micro font-semibold transition-colors duration-quick
+                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu
+                    ${
+                      acceso
+                        ? `border ${COLORI_STATO[chiave]?.pillola ?? NEUTRO}`
+                        : "border border-quaderno-riga text-quaderno-tenue hover:text-quaderno-inchiostro"
+                    }`}
                 >
-                  {altrui.map((v) => `${v.nickname} ★${formattaVoto(v.voto)}`).join(" · ")}
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap gap-1">
-              {Object.entries(NOMI_STATO).map(([chiave, etichetta]) => {
-                const acceso = stagione.stato_visione === chiave;
-
-                return (
-                  <button
-                    key={chiave}
-                    type="button"
-                    onClick={() => alStato(chiave)}
-                    disabled={azione === `stato-${stagione.id}`}
-                    aria-pressed={acceso}
-                    className={`rounded-full px-1.5 py-0.5 text-micro font-semibold transition-colors duration-quick
-                      focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu
-                      ${
-                        acceso
-                          ? `border ${COLORI_STATO[chiave]?.pillola ?? NEUTRO}`
-                          : "border border-quaderno-riga text-quaderno-tenue hover:text-quaderno-inchiostro"
-                      }`}
-                  >
-                    {etichetta}
-                  </button>
-                );
-              })}
-            </div>
+                  {etichetta}
+                </button>
+              );
+            })}
           </div>
-        ) : (
-          !puoiScrivere &&
-          stagione.voto_medio && (
-            <p className="pl-5 font-numeric text-sm text-quaderno-blu">★ {formattaVoto(stagione.voto_medio)}</p>
-          )
         )}
       </div>
 
@@ -211,7 +181,7 @@ export default function Stagione({
         <div className="border-t border-quaderno-riga px-4 py-1">
           {comandi && condivisa && (
             <p className="py-2 text-micro text-quaderno-tenue">
-              Voto e stato valgono per tutta la scheda: cambiarli qui li cambia anche nelle altre stagioni.
+              Lo stato vale per tutta la scheda: cambiarlo qui lo cambia anche nelle altre stagioni.
             </p>
           )}
 
