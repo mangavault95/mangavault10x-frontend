@@ -165,9 +165,10 @@ export default function ElencoVideotecaPage() {
   }, [serie, filtro, ordina, tipo, cerca]);
 
   // Le lettere si mostrano solo con l'ordine alfabetico, senza ricerca e
-  // su una lista abbastanza lunga da aver bisogno di capitoli.
+  // su una lista abbastanza lunga da aver bisogno di capitoli. In tutte e due
+  // le viste, schede e copertine, come nella Collezione dei manga.
   const gruppi = useMemo(() => {
-    if (vista !== "compatta" || ordina !== "titolo" || cerca.trim() || visibili.length <= 24) {
+    if (ordina !== "titolo" || cerca.trim() || visibili.length <= 24) {
       return null;
     }
 
@@ -182,7 +183,7 @@ export default function ElencoVideotecaPage() {
     }
 
     return out;
-  }, [vista, ordina, cerca, visibili]);
+  }, [ordina, cerca, visibili]);
 
   const conteggi = useMemo(() => {
     const per = { tutti: serie.length, preferiti: 0 };
@@ -418,7 +419,7 @@ export default function ElencoVideotecaPage() {
                     {g.lettera}
                   </h2>
 
-                  <ElencoSerie serie={g.serie} compatta mia={mia} segnando={segnando} onPreferisci={preferisci} />
+                  <ElencoSerie serie={g.serie} compatta={vista === "compatta"} mia={mia} segnando={segnando} onPreferisci={preferisci} />
                 </section>
               ))}
 
