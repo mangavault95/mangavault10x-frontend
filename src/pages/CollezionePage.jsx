@@ -490,7 +490,7 @@ export default function CollezionePage() {
     setPrendendo(s.id);
 
     try {
-      const esito = await eseguiProtetto(() => registraAcquisto(s.id, { volumi: [numero] }));
+      const esito = await eseguiProtetto(() => registraAcquisto(s.id, { volumi: [numero], senzaDoppioni: true }));
 
       const acquisti = esito?.acquisti || [];
 
@@ -498,7 +498,7 @@ export default function CollezionePage() {
       // da sola e porta con sé «Annulla», che sa quali acquisti disfare
       // senza che la pagina debba ricordarselo in uno stato.
       avvisa({
-        testo: `${s.titolo} ${numero} registrato`,
+        testo: acquisti.length ? `${s.titolo} ${numero} registrato` : `${s.titolo} ${numero} era già in casa`,
         azione: acquisti.length ? { etichetta: "Annulla", alTocco: () => annulla(acquisti) } : null,
         durata: 6000
       });

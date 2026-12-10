@@ -394,10 +394,14 @@ export const getUsciteArchivio = (mese) => request(`/api/manga/uscite/archivio?m
  * (vedi `services/acquisti.js` sul backend). `volumi` vuoto = il
  * prossimo; `prezzo` è il totale, `null` usa il prezzo della scheda.
  */
-export const registraAcquisto = (mangaId, { volumi = null, prezzo = null, data = null } = {}) =>
+export const registraAcquisto = (mangaId, { volumi = null, prezzo = null, data = null, senzaDoppioni = false } = {}) =>
   request(`/api/manga/${mangaId}/acquisto`, {
     method: "POST",
-    body: { volumi, prezzo, data },
+    // `senzaDoppioni`: dalle liste («Da comprare», «Uscite», la scheda) un
+    // volume già in casa non si registra una seconda volta; la lista può
+    // essere rimasta indietro. Cerca e scanner non lo chiedono: lì un
+    // doppione può essere voluto, e il sito avvisa prima.
+    body: { volumi, prezzo, data, senzaDoppioni },
     auth: true
   });
 

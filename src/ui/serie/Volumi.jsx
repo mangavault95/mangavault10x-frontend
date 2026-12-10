@@ -216,9 +216,10 @@ export function AcquistoProssimo({ serie, onCambiato }) {
     setProblema(null);
 
     try {
-      const esito = await eseguiProtetto(() => registraAcquisto(serie.id, { volumi: [numero] }));
+      const esito = await eseguiProtetto(() => registraAcquisto(serie.id, { volumi: [numero], senzaDoppioni: true }));
 
-      setRegistrato({ numero, acquisti: esito?.acquisti || [] });
+      // Già in casa (la scheda era rimasta indietro): niente da registrare né da annullare.
+      if (esito?.acquisti?.length) setRegistrato({ numero, acquisti: esito.acquisti });
       onCambiato?.();
     } catch (e) {
       if (!e?.annullato) setProblema(`Il vol. ${numero} non è stato registrato. Riprova fra un attimo.`);

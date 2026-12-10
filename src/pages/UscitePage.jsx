@@ -98,8 +98,10 @@ function UsciteDelMese({ richiesto }) {
         await eseguiProtetto(() => annullaAcquisti(fattiOra[k]));
         setFattiOra((prima) => Object.fromEntries(Object.entries(prima).filter(([chiave]) => chiave !== k)));
       } else {
-        const esito = await eseguiProtetto(() => registraAcquisto(u.serie.id, { volumi: [u.numero] }));
-        setFattiOra((prima) => ({ ...prima, [k]: esito.acquisti }));
+        const esito = await eseguiProtetto(() => registraAcquisto(u.serie.id, { volumi: [u.numero], senzaDoppioni: true }));
+
+        // Già in casa (la pagina era rimasta indietro): niente da annullare.
+        if (esito.acquisti?.length) setFattiOra((prima) => ({ ...prima, [k]: esito.acquisti }));
       }
 
       setInConferma(null);

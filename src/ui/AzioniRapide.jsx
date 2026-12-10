@@ -40,14 +40,14 @@ export default function AzioniRapide({ serie, onChiudere }) {
     setOccupato(true);
 
     try {
-      const esito = await eseguiProtetto(() => registraAcquisto(serie.id, { volumi: [numero] }));
+      const esito = await eseguiProtetto(() => registraAcquisto(serie.id, { volumi: [numero], senzaDoppioni: true }));
       const acquisti = esito?.acquisti || [];
 
       // Il foglio si chiude e resta la ricevuta, con il modo di tornare
       // indietro: è lo stesso avviso del «+ N» della Collezione in elenco.
       onChiudere();
       avvisa({
-        testo: `${serie.titolo} ${numero} registrato`,
+        testo: acquisti.length ? `${serie.titolo} ${numero} registrato` : `${serie.titolo} ${numero} era già in casa`,
         azione: acquisti.length
           ? {
               etichetta: "Annulla",

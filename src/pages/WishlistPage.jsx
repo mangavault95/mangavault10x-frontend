@@ -99,10 +99,21 @@ export default function WishlistPage() {
   const [spuntati, setSpuntati] = useState(() => new Map());
   const [prendendo, setPrendendo] = useState(null);
 
-  const escono = useMemo(
-    () => (uscite.dati?.uscite || []).filter((u) => u.stato !== "gia" || spuntati.has(`${u.serie.id}:${u.numero}`)),
-    [uscite.dati, spuntati]
-  );
+  // Le uscite si ricordano fra una visita e l'altra: un volume comprato nel
+  // frattempo (da qui, dal bot, da un altro telefono) ci può comparire ancora
+  // come «da prendere». La collezione è ricaricata, e ha l'ultima parola: se il
+  // numero è già in casa non si offre. Era il modo di comprare due volte lo
+  // stesso volume.
+  const escono = useMemo(() => {
+    const inCasa = new Map((collezione || []).map((s) => [String(s.id), new Set(s.numeri)]));
+
+    return (uscite.dati?.uscite || []).filter((u) => {
+      if (spuntati.has(`${u.serie.id}:${u.numero}`)) return true;
+      if (u.stato === "gia") return false;
+
+      return !inCasa.get(String(u.serie.id))?.has(u.numero);
+    });
+  }, [uscite.dati, spuntati, collezione]);
 
   // Una carta per serie, con i numeri che mancano FRA QUELLI GIÀ USCITI,
   // più quelli spuntati adesso (la collezione ricaricata li ha già in casa).
@@ -174,10 +185,17 @@ export default function WishlistPage() {
     setPrendendo(chiave);
 
     try {
-      const esito = await eseguiProtetto(() => registraAcquisto(serieId, { volumi: [numero] }));
+      const esito = await eseguiProtetto(() => registraAcquisto(serieId, { volumi: [numero], senzaDoppioni: true }));
 
-      setSpuntati((m) => new Map(m).set(chiave, (esito?.acquisti || []).map(Number)));
-      setNota(`${titolo} ${numero} registrato.`);
+      if (esito?.giaPresenti?.length && !esito?.acquisti?.length) {
+        // Era già in casa: niente acquisto, e la lista si rimette in pari.
+        setNota(`${titolo} ${numero} era già in casa: non l'ho registrato di nuovo.`);
+        uscite.ricarica?.();
+      } else {
+        setSpuntati((m) => new Map(m).set(chiave, (esito?.acquisti || []).map(Number)));
+        setNota(`${titolo} ${numero} registrato.`);
+      }
+
       ricaricaCollezione();
     } catch (e) {
       if (!e?.annullato) setProblema(`${titolo} ${numero} non è stato registrato.`);
