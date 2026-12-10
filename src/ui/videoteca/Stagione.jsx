@@ -5,18 +5,19 @@ import ListaEpisodi from "./ListaEpisodi";
 import Stelle from "./Stelle";
 
 /**
- * Il colore di ogni stato di visione. Stanno nella tavolozza del sito
- * (e cambiano da soli col tema): viola ciò che si sta guardando, verde
- * ciò che è finito, ambra ciò che aspetta, rosso ciò che è stato mollato.
- * `da_vedere` resta neutro: non è ancora successo niente.
+ * Il colore di ogni stato di visione, con i ruoli che i colori hanno già
+ * in tutto il sito: viola ciò che si sta guardando (come ogni «progresso»
+ * e come «in pari» in collezione), verde ciò che è finito (`completa` in
+ * `dati/statoSerie`), rosso ciò che è stato mollato (come «Mollala»).
+ * «Da vedere» e «In pausa» non hanno un ruolo di colore nel sito: restano
+ * neutri, e si distinguono dal fondo pieno e dal testo.
  */
+const NEUTRO = "border-quaderno-tenue/60 bg-quaderno-tenue/15 text-quaderno-inchiostro";
+
 const COLORI_STATO = {
-  da_vedere: {
-    pillola: "border-quaderno-tenue/60 bg-quaderno-tenue/15 text-quaderno-inchiostro",
-    barra: "bg-quaderno-riga"
-  },
+  da_vedere: { pillola: NEUTRO, barra: null },
   in_visione: { pillola: "border-quaderno-blu/60 bg-quaderno-blu/15 text-quaderno-blu", barra: "bg-quaderno-blu" },
-  in_pausa: { pillola: "border-ambra/60 bg-ambra/15 text-ambra", barra: "bg-ambra" },
+  in_pausa: { pillola: NEUTRO, barra: null },
   droppata: { pillola: "border-ember/60 bg-ember/15 text-ember", barra: "bg-ember" },
   completa: { pillola: "border-jade/60 bg-jade/15 text-jade", barra: "bg-jade" }
 };
@@ -80,10 +81,10 @@ export default function Stagione({
     <Scheda className="relative overflow-hidden">
       {/* Un filo di colore sul bordo: lo stato di questa stagione si
           legge anche a pannello chiuso, scorrendo. */}
-      {stagione.stato_visione && (
+      {COLORI_STATO[stagione.stato_visione]?.barra && (
         <span
           aria-hidden="true"
-          className={`absolute inset-y-0 left-0 w-[3px] ${COLORI_STATO[stagione.stato_visione]?.barra ?? ""}`}
+          className={`absolute inset-y-0 left-0 w-[3px] ${COLORI_STATO[stagione.stato_visione].barra}`}
         />
       )}
 
@@ -152,7 +153,7 @@ export default function Stagione({
           ) : (
             !puoiScrivere &&
             stagione.voto_medio && (
-              <span className="font-numeric text-sm text-ambra">
+              <span className="font-numeric text-sm text-quaderno-blu">
                 ★ {formattaVoto(stagione.voto_medio)}
               </span>
             )
@@ -165,7 +166,7 @@ export default function Stagione({
                   key={v.nickname}
                   className="rounded-full bg-quaderno-carta px-2 py-0.5 font-numeric text-micro text-quaderno-tenue"
                 >
-                  {v.nickname} <span className="text-ambra">★ {formattaVoto(v.voto)}</span>
+                  {v.nickname} <span className="text-quaderno-blu">★ {formattaVoto(v.voto)}</span>
                 </li>
               ))}
             </ul>
@@ -189,7 +190,7 @@ export default function Stagione({
                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu
                   ${
                     acceso
-                      ? `border ${COLORI_STATO[chiave]?.pillola ?? COLORI_STATO.da_vedere.pillola}`
+                      ? `border ${COLORI_STATO[chiave]?.pillola ?? NEUTRO}`
                       : "border border-quaderno-riga text-quaderno-tenue hover:text-quaderno-inchiostro"
                   }`}
               >

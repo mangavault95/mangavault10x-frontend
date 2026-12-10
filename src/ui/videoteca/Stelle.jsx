@@ -165,7 +165,7 @@ export default function Stelle({ voto, alVoto, disabilitato = false, dimensione 
 
       <span
         className={`min-w-[2ch] font-numeric text-sm font-semibold transition-colors duration-quick ${
-          anteprima !== null || attuale ? "text-ambra" : "text-quaderno-tenue"
+          anteprima !== null ? "text-quaderno-blu" : "text-quaderno-inchiostro"
         }`}
         aria-hidden="true"
       >
@@ -196,7 +196,7 @@ function Stella({ riempimento, dimensione }) {
       height={dimensione}
       viewBox="0 0 24 24"
       aria-hidden="true"
-      className="text-ambra"
+      className="text-quaderno-blu"
     >
       {riempimento > 0 && riempimento < 1 && (
         <clipPath id={id}>
