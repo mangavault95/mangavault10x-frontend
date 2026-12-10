@@ -1,5 +1,5 @@
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } from "react-router";
 /*
  * `Link` e non `NavLink`, ed è una correzione, non una preferenza.
  *
@@ -35,6 +35,7 @@ import Conferme from "../ui/Conferme";
 import Foglio from "../ui/Foglio";
 import TiraPerAggiornare from "../ui/TiraPerAggiornare";
 import { ripristino } from "../dati/paginaViva";
+import { impostaChiave, ricordaScorrimento, ripristinaScorrimento, scorrimentoDi } from "../dati/scorrimento";
 import { chiedi } from "../dati/conferme";
 
 /*
@@ -88,6 +89,7 @@ const VESTE = {
 
 export default function Shell({ children }) {
   const location = useLocation();
+  const tipoNavigazione = useNavigationType();
   const navigate = useNavigate();
   const contenutoRef = useRef(null);
   const { richieste, utente } = useSessione();
@@ -170,9 +172,39 @@ export default function Shell({ children }) {
     contenutoRef.current?.focus({ preventScroll: true });
 
     // La Collezione che torna da una scheda si è già rimessa dov'era.
-    if (ripristino.fatto) ripristino.fatto = false;
-    else window.scrollTo({ top: 0, behavior: "instant" });
+    if (ripristino.fatto) {
+      ripristino.fatto = false;
+
+      return undefined;
+    }
+
+    // «Indietro» riporta al punto in cui eri (dati/scorrimento.js); una pagina
+    // aperta da un link riparte dall'alto.
+    const punto = tipoNavigazione === "POP" ? scorrimentoDi(location.key) : null;
+
+    if (punto) return ripristinaScorrimento(punto);
+
+    window.scrollTo({ top: 0, behavior: "instant" });
+
+    return undefined;
+    // Solo il cambio di pagina: il tipo di navigazione e la chiave sono quelli del momento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
+
+  // La voce della cronologia in cui si è, in `useLayoutEffect`: deve valere già
+  // prima che il browser mandi lo scroll causato dal cambio di pagina, o la
+  // posizione della pagina lasciata finirebbe scritta sotto la chiave della nuova.
+  useLayoutEffect(() => {
+    impostaChiave(location.key);
+  }, [location.key]);
+
+  useEffect(() => {
+    const alloScroll = () => ricordaScorrimento(window.scrollY);
+
+    window.addEventListener("scroll", alloScroll, { passive: true });
+
+    return () => window.removeEventListener("scroll", alloScroll);
+  }, []);
 
   // Scorciatoie: 1-4 sono le linguette della barra, nello stesso ordine.
   useEffect(() => {
