@@ -83,14 +83,19 @@ export default function Stagione({
 
   const nome = etichettaStagione(stagione, indice, tutte);
 
+  // Lo stato di questa stagione, ricavato dalle puntate quando la scheda
+  // ne contiene più d'una (`statoDelBlocco`).
+  const statoQui = stagione.stato_blocco ?? stagione.stato_visione;
+  const bloccato = Boolean(stagione.stato_bloccato);
+
   return (
     <Scheda className={`relative overflow-hidden ${lampeggia ? "bordo-lampeggia" : ""}`}>
       {/* Un filo di colore sul bordo: lo stato di questa stagione si
           legge anche a pannello chiuso, scorrendo. */}
-      {COLORI_STATO[stagione.stato_visione]?.barra && (
+      {COLORI_STATO[statoQui]?.barra && (
         <span
           aria-hidden="true"
-          className={`absolute inset-y-0 left-0 w-[3px] ${COLORI_STATO[stagione.stato_visione].barra}`}
+          className={`absolute inset-y-0 left-0 w-[3px] ${COLORI_STATO[statoQui].barra}`}
         />
       )}
 
@@ -152,14 +157,14 @@ export default function Stagione({
         {comandi && (
           <div className="flex flex-wrap gap-1">
             {Object.entries(NOMI_STATO).map(([chiave, etichetta]) => {
-              const acceso = stagione.stato_visione === chiave;
+              const acceso = statoQui === chiave;
 
               return (
                 <button
                   key={chiave}
                   type="button"
                   onClick={() => alStato(chiave)}
-                  disabled={azione === `stato-${stagione.id}`}
+                  disabled={bloccato || azione === `stato-${stagione.id}`}
                   aria-pressed={acceso}
                   className={`rounded-full px-1.5 py-0.5 text-micro font-semibold transition-colors duration-quick
                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu
@@ -181,7 +186,7 @@ export default function Stagione({
         <div className="border-t border-quaderno-riga px-4 py-1">
           {comandi && condivisa && (
             <p className="py-2 text-micro text-quaderno-tenue">
-              Lo stato vale per tutta la scheda: cambiarlo qui lo cambia anche nelle altre stagioni.
+              Quando la scheda ha più stagioni, lo stato di quelle viste tutte o non cominciate segue le puntate.
             </p>
           )}
 

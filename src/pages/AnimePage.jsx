@@ -131,11 +131,11 @@ export default function AnimePage() {
   const inVisioneChiave = useMemo(() => {
     const inCorso = stagioni.find((s) => contaVisti(s) > 0 && contaVisti(s) < contaTutti(s));
 
-    if (inCorso) return inCorso.stato_visione === "in_visione" ? inCorso.chiave : null;
+    if (inCorso) return inCorso.stato_blocco === "in_visione" ? inCorso.chiave : null;
 
     const prossima = stagioni.find((s, i) => contaVisti(s) === 0 && i > 0 && contaVisti(stagioni[i - 1]) > 0);
 
-    return prossima?.stato_visione === "in_visione" ? prossima.chiave : null;
+    return prossima?.stato_blocco === "in_visione" ? prossima.chiave : null;
   }, [stagioni]);
 
   // Aperta: solo quella scelta con un tocco. `null` = tutte chiuse.
