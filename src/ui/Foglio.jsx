@@ -178,10 +178,47 @@ export default function Foglio({
   useEffect(() => {
     const vista = window.visualViewport;
     const nodo = radice.current;
+    const pann = pannello.current;
 
-    if (!vista || !nodo) return undefined;
+    /**
+     * Il campo che ha il cursore deve restare in vista.
+     *
+     * Un campo con `autoFocus` (il titolo di «Nuova serie», la ricerca) prende
+     * il cursore mentre il foglio sta ancora salendo dal basso, cioè quando è
+     * fuori dallo schermo. Safari allora fa scorrere il contenuto del foglio
+     * per raggiungerlo, fino in fondo: arrivato su, il foglio si mostrava già
+     * scorso a metà, col campo nascosto sopra e la tastiera aperta.
+     *
+     * Qui si riporta il campo in vista, scorrendo solo il contenuto del foglio
+     * (non la pagina), a fine salita e ogni volta che la tastiera cambia lo
+     * spazio. Se è già in vista non si tocca niente.
+     */
+    function mostraFuoco() {
+      const scorre = corpo.current;
+      const campo = document.activeElement;
+
+      if (!scorre || !campo || campo === scorre || !scorre.contains(campo)) return;
+
+      // L'etichetta insieme al campo: il nome di quello che si sta scrivendo.
+      const cosa = campo.closest("label") || campo;
+      const fuori = scorre.getBoundingClientRect();
+      const dentro = cosa.getBoundingClientRect();
+      const margine = 12;
+
+      if (dentro.top < fuori.top) {
+        // Se dalla cima del foglio il campo si vede già, si torna in cima:
+        // è da lì che si legge un modulo, e com'era prima dello scivolone.
+        const daCima = dentro.bottom - fuori.top + scorre.scrollTop;
+
+        scorre.scrollTop = daCima + margine <= scorre.clientHeight ? 0 : scorre.scrollTop - (fuori.top - dentro.top + margine);
+      } else if (dentro.bottom > fuori.bottom) {
+        scorre.scrollTop += Math.min(dentro.bottom - fuori.bottom + margine, dentro.top - fuori.top - margine);
+      }
+    }
 
     function adatta() {
+      if (!nodo || !vista) return;
+
       const coperta = window.innerHeight - vista.height - vista.offsetTop;
 
       if (coperta > 80) {
@@ -193,14 +230,27 @@ export default function Foglio({
         nodo.style.bottom = "";
         nodo.style.height = "";
       }
+
+      mostraFuoco();
     }
 
-    vista.addEventListener("resize", adatta);
-    vista.addEventListener("scroll", adatta);
+    // Solo la fine della salita del foglio, non le animazioni di quello che
+    // c'è dentro (una copertina che compare): quelle arrivano qui risalendo.
+    const finitaSalita = (e) => {
+      if (e.target === pann) mostraFuoco();
+    };
+
+    const fotogramma = requestAnimationFrame(mostraFuoco);
+
+    pann?.addEventListener("animationend", finitaSalita);
+    vista?.addEventListener("resize", adatta);
+    vista?.addEventListener("scroll", adatta);
 
     return () => {
-      vista.removeEventListener("resize", adatta);
-      vista.removeEventListener("scroll", adatta);
+      cancelAnimationFrame(fotogramma);
+      pann?.removeEventListener("animationend", finitaSalita);
+      vista?.removeEventListener("resize", adatta);
+      vista?.removeEventListener("scroll", adatta);
     };
   }, []);
 
