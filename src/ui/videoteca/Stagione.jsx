@@ -1,8 +1,7 @@
-import { Pillola, Progresso, Scheda } from "./Foglio";
-import { NOMI_STATO, NOMI_TIPO, formattaVoto } from "./formati";
+import { Pillola, Scheda } from "./Foglio";
+import { NOMI_STATO, NOMI_TIPO } from "./formati";
 import { etichettaStagione } from "../../dati/videoteca";
 import ListaEpisodi from "./ListaEpisodi";
-import Stelle from "./Stelle";
 
 /**
  * Il colore di ogni stato di visione, con i ruoli che i colori hanno già
@@ -54,31 +53,38 @@ export default function Stagione({
   puoiScrivere,
   azione,
   alCambio,
-  alVoto,
   alStato,
   // Togliere QUESTA parte, non la serie. Arriva solo quando ha senso:
   // con una parte sola il comando è già in cima alla pagina e vale per
   // tutto, e ripeterlo qui sotto vorrebbe dire due bottoni che fanno
-  // la stessa cosa a un passo l'uno dall'altro.
-  alTogli = null
+  // la stessa cosa a un passo l'uno dall'altro. Sta in fondo alla
+  // stagione aperta: è l'unico comando che non si disfa con un tocco, e
+  // non deve stare a portata di dito mentre si scorre.
+  alTogli = null,
+  // È la stagione che stai guardando: il bordo lampeggia una volta
+  // sola, quando la pagina si apre, per dire «eri qui».
+  lampeggia = false,
+  // Questa scheda è tagliata in più stagioni: lo stato è della scheda e
+  // non del pezzo, quindi cambiarlo qui lo cambia anche nelle altre. Va
+  // detto, altrimenti sembrerebbero due stati diversi.
+  condivisa = false
 }) {
   const episodi = stagione.episodi || [];
   const spuntati = new Set(episodi.filter((e) => e.visto).map((e) => e.numero));
 
-  // I comandi stanno solo sul primo blocco di ogni scheda: lo stato
-  // della visione e il voto appartengono alla RIGA, non al pezzo di
-  // elenco — Frieren è una scheda sola con dentro due stagioni, e due
-  // file di stelle che cambiano insieme sarebbero una promessa falsa.
-  const comandi = puoiScrivere && stagione.comandi !== false;
+  // Ogni stagione mostra SEMPRE lo stato, anche quando non è ancora
+  // stato dato: una riga che sparisce non si può compilare, e due
+  // stagioni di altezza diversa sembrano una sana e una rotta.
+  const comandi = puoiScrivere;
 
   const disponibili = episodi.filter((e) => e.numero > 0).length;
   const su = disponibili || Number(stagione.episodi_totali) || null;
+  const percento = su ? Math.min(100, Math.round((spuntati.size / su) * 100)) : null;
 
   const nome = etichettaStagione(stagione, indice, tutte);
-  const altrui = (stagione.voti || []).filter((v) => Number(v.voto) > 0);
 
   return (
-    <Scheda className="relative overflow-hidden">
+    <Scheda className={`relative overflow-hidden ${lampeggia ? "bordo-lampeggia" : ""}`}>
       {/* Un filo di colore sul bordo: lo stato di questa stagione si
           legge anche a pannello chiuso, scorrendo. */}
       {COLORI_STATO[stagione.stato_visione]?.barra && (
@@ -88,10 +94,7 @@ export default function Stagione({
         />
       )}
 
-      {/* L'intestazione è tutta cliccabile ma non è un bottone solo:
-          dentro ci stanno le stelle e gli stati, che sono comandi loro.
-          Il bottone copre il titolo e i numeri, il resto sta accanto. */}
-      <div className="space-y-2.5 p-3">
+      <div className="space-y-2 px-3 py-2.5">
         <button
           type="button"
           onClick={apri}
@@ -100,129 +103,88 @@ export default function Stagione({
           // una barra e delle percentuali, e messi in fila fanno
           // un'etichetta che nessuno vorrebbe sentirsi leggere.
           aria-label={sola ? "Gli episodi" : `${nome}: ${stagione.sottotitolo || stagione.titolo}`}
-          className="flex w-full min-w-0 items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu"
+          className="block w-full min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu"
         >
-          <span
-            aria-hidden="true"
-            className={`shrink-0 text-quaderno-tenue transition-transform duration-quick ${aperta ? "rotate-90" : ""}`}
-          >
-            ›
+          {/* Una riga sola: nome, tratto di puntate e conto. La barra
+              sotto è sottile e a tutta larghezza. */}
+          <span className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              className={`w-3 shrink-0 text-quaderno-tenue transition-transform duration-quick ${aperta ? "rotate-90" : ""}`}
+            >
+              ›
+            </span>
+
+            {!sola && (
+              <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-quaderno-inchiostro">{nome}</span>
+            )}
+
+            <span
+              className={
+                sola
+                  ? "min-w-0 flex-1 truncate text-sm font-semibold text-quaderno-inchiostro"
+                  : "min-w-0 flex-1 truncate text-xs text-quaderno-tenue"
+              }
+            >
+              {sola ? "Episodi" : stagione.sottotitolo || stagione.titolo}
+            </span>
+
+            {stagione.tipo && stagione.tipo !== "serie_tv" && (
+              <Pillola tono="contorno" className="shrink-0">{NOMI_TIPO[stagione.tipo] || stagione.tipo}</Pillola>
+            )}
+
+            <span
+              className={`shrink-0 font-numeric text-micro ${percento === 100 ? "text-jade" : "text-quaderno-tenue"}`}
+            >
+              {spuntati.size}
+              {su ? ` / ${su}` : " visti"}
+              {percento !== null && ` · ${percento}%`}
+            </span>
           </span>
 
-          <span className="min-w-0 flex-1">
-            {/* Il titolo ha tutta la larghezza e non la divide con le
-                stelle: prima, con due voti altrui accanto, la riga delle
-                stelle gli toglieva lo spazio e «Stagione 1» andava a
-                capo lettera per lettera. */}
-            <span className="flex items-center gap-x-2">
-              {!sola && (
-                <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-quaderno-inchiostro">{nome}</span>
-              )}
-
-              <span
-                className={
-                  sola
-                    ? "text-sm font-semibold text-quaderno-inchiostro"
-                    : "min-w-0 truncate text-xs text-quaderno-tenue"
-                }
-              >
-                {sola ? "Episodi" : stagione.sottotitolo || stagione.titolo}
-              </span>
-
-              {stagione.tipo && stagione.tipo !== "serie_tv" && (
-                <Pillola tono="contorno" className="shrink-0">{NOMI_TIPO[stagione.tipo] || stagione.tipo}</Pillola>
-              )}
-            </span>
-
-            <span className="mt-1.5 block">
-              <Progresso visti={spuntati.size} su={su} />
-            </span>
+          <span className="mt-1.5 block pl-5">
+            <Barra percento={percento} />
           </span>
         </button>
 
-        {/* Il voto sta sotto, allineato al titolo: le stelle hanno la loro
-            riga e i voti degli altri vanno a capo se non ci stanno, come
-            pastiglie, invece di spingere via tutto il resto. */}
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-[1.375rem]">
-          {comandi ? (
-            <Stelle
-              voto={stagione.voto}
-              alVoto={alVoto}
-              disabilitato={azione === `voto-${stagione.id}`}
-            />
-          ) : (
-            !puoiScrivere &&
-            stagione.voto_medio && (
-              <span className="font-numeric text-sm text-quaderno-blu">
-                ★ {formattaVoto(stagione.voto_medio)}
-              </span>
-            )
-          )}
+        {/* Lo stato di visione: stessa riga su ogni stagione, scelto o
+            no. Il voto non c'è: è della serie, e sta in cima alla pagina. */}
+        {comandi && (
+          <div className="flex flex-wrap gap-1">
+            {Object.entries(NOMI_STATO).map(([chiave, etichetta]) => {
+              const acceso = stagione.stato_visione === chiave;
 
-          {stagione.comandi !== false && altrui.length > 1 && (
-            <ul className="flex flex-wrap gap-1.5" aria-label="Voti degli altri">
-              {altrui.map((v) => (
-                <li
-                  key={v.nickname}
-                  className="rounded-full bg-quaderno-carta px-2 py-0.5 font-numeric text-micro text-quaderno-tenue"
+              return (
+                <button
+                  key={chiave}
+                  type="button"
+                  onClick={() => alStato(chiave)}
+                  disabled={azione === `stato-${stagione.id}`}
+                  aria-pressed={acceso}
+                  className={`rounded-full px-1.5 py-0.5 text-micro font-semibold transition-colors duration-quick
+                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu
+                    ${
+                      acceso
+                        ? `border ${COLORI_STATO[chiave]?.pillola ?? NEUTRO}`
+                        : "border border-quaderno-riga text-quaderno-tenue hover:text-quaderno-inchiostro"
+                    }`}
                 >
-                  {v.nickname} <span className="text-quaderno-blu">★ {formattaVoto(v.voto)}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+                  {etichetta}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
-
-      {comandi && (
-        <div className="flex flex-wrap gap-1.5 border-t border-quaderno-riga px-3 py-2">
-          {Object.entries(NOMI_STATO).map(([chiave, etichetta]) => {
-            const acceso = stagione.stato_visione === chiave;
-
-            return (
-              <button
-                key={chiave}
-                type="button"
-                onClick={() => alStato(chiave)}
-                disabled={azione === `stato-${stagione.id}`}
-                aria-pressed={acceso}
-                className={`rounded-full px-2.5 py-1 text-micro font-semibold transition-colors duration-quick
-                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu
-                  ${
-                    acceso
-                      ? `border ${COLORI_STATO[chiave]?.pillola ?? NEUTRO}`
-                      : "border border-quaderno-riga text-quaderno-tenue hover:text-quaderno-inchiostro"
-                  }`}
-              >
-                {etichetta}
-              </button>
-            );
-          })}
-
-          {/* In fondo alla riga, staccato: capita di aggiungere un OAV
-              per sbaglio, e finora l'unico modo di rimediare era
-              togliere la serie intera e rifarla da capo. Sta con gli
-              stati perché è la stessa cosa — cosa ne fai di questa
-              parte — ma dall'altra parte della riga, perché è l'unico
-              comando qui dentro che non si può disfare con un altro
-              tocco. */}
-          {alTogli && (
-            <button
-              type="button"
-              onClick={alTogli}
-              disabled={azione === `togli-${stagione.id}`}
-              className="ml-auto rounded-full px-2.5 py-1 text-micro font-semibold text-quaderno-tenue transition-colors duration-quick
-                hover:text-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu
-                disabled:pointer-events-none disabled:opacity-50"
-            >
-              {azione === `togli-${stagione.id}` ? "Tolgo…" : "Togli questa parte"}
-            </button>
-          )}
-        </div>
-      )}
 
       {aperta && (
         <div className="border-t border-quaderno-riga px-4 py-1">
+          {comandi && condivisa && (
+            <p className="py-2 text-micro text-quaderno-tenue">
+              Lo stato vale per tutta la scheda: cambiarlo qui lo cambia anche nelle altre stagioni.
+            </p>
+          )}
+
           <ListaEpisodi
             animeId={stagione.id}
             episodi={episodi}
@@ -230,8 +192,37 @@ export default function Stagione({
             puoiScrivere={puoiScrivere}
             alCambio={alCambio}
           />
+
+          {alTogli && (
+            <div className="flex justify-end border-t border-quaderno-riga py-1.5">
+              <button
+                type="button"
+                onClick={alTogli}
+                disabled={azione === `togli-${stagione.id}`}
+                className="bersaglio rounded-full px-2.5 py-1 text-micro font-semibold text-quaderno-tenue transition-colors duration-quick
+                  hover:text-ember focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-quaderno-blu
+                  disabled:pointer-events-none disabled:opacity-50"
+              >
+                {azione === `togli-${stagione.id}` ? "Tolgo…" : "Togli questa parte"}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </Scheda>
+  );
+}
+
+/** La barra sottile della stagione: viola finché si guarda, verde a fine corsa. */
+function Barra({ percento }) {
+  if (percento === null) return <div aria-hidden="true" className="h-[3px]" />;
+
+  return (
+    <div className="h-[3px] overflow-hidden rounded-full bg-quaderno-riga">
+      <div
+        className={`h-full transition-[width] duration-base ${percento >= 100 ? "bg-jade" : "bg-quaderno-blu"}`}
+        style={{ width: `${percento}%` }}
+      />
+    </div>
   );
 }

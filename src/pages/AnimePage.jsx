@@ -24,6 +24,7 @@ import PaginaVideoteca, {
   Progresso,
   Scheda
 } from "../ui/videoteca/Foglio";
+import Stelle from "../ui/videoteca/Stelle";
 import Stagione from "../ui/videoteca/Stagione";
 import NoteAnime from "../ui/videoteca/NoteAnime";
 import Simili from "../ui/videoteca/Simili";
@@ -79,32 +80,70 @@ export default function AnimePage() {
 
   const puoiScrivere = Boolean(utente);
 
+  // Il voto della serie: quello delle sue schede. Di norma è uno solo; se
+  // da prima di questa regola le stagioni avevano voti diversi, si mostra
+  // la media (al mezzo punto), e il primo voto dato li riallinea tutti.
+  const votoSerie = useMemo(() => {
+    const dati = schede.map((s) => Number(s.voto)).filter((v) => v > 0);
+
+    if (!dati.length) return null;
+
+    const media = dati.reduce((a, b) => a + b, 0) / dati.length;
+
+    return Math.round(media * 2) / 2;
+  }, [schede]);
+
+  // I voti delle persone, uno a testa: la media sulle schede della serie.
+  const votiAltrui = useMemo(() => {
+    const perPersona = new Map();
+
+    for (const s of schede) {
+      for (const v of s.voti || []) {
+        if (!(Number(v.voto) > 0)) continue;
+
+        const lista = perPersona.get(v.nickname) ?? [];
+
+        lista.push(Number(v.voto));
+        perPersona.set(v.nickname, lista);
+      }
+    }
+
+    return [...perPersona].map(([nickname, lista]) => ({
+      nickname,
+      voto: Math.round((lista.reduce((a, b) => a + b, 0) / lista.length) * 2) / 2
+    }));
+  }, [schede]);
+
+  const contaVisti = (s) => (s.episodi || []).filter((e) => e.visto).length;
+  const contaTutti = (s) => (s.episodi || []).filter((e) => e.numero > 0).length;
+
   /**
-   * Quale stagione si apre da sola.
+   * La stagione che stai guardando: quella cominciata e non finita, che
+   * è dove si torna nove volte su dieci. Se ce n'è una già finita prima
+   * e la prossima è da cominciare, è quella. Non si apre da sola — le
+   * stagioni stanno tutte chiuse, uguali, e si apre quella che si vuole
+   * — ma lei lampeggia, e lì vanno i commenti se non ne apri un'altra.
    *
-   * Quella cominciata e non finita, che è dove si torna nove volte su
-   * dieci. Se sono tutte finite o tutte da cominciare, l'ultima: chi
-   * apre una serie conclusa di solito vuole l'ultima puntata, non la
-   * prima di dieci anni fa.
+   * Si conta a blocchi e non a schede: due blocchi della stessa scheda
+   * hanno lo stesso `episodi_visti` complessivo, e fidarsi di quello
+   * indicherebbe sempre il primo.
    */
-  const apertaChiave = useMemo(() => {
-    if (apertaScelta) return apertaScelta;
+  const inVisioneChiave = useMemo(() => {
+    const inCorso = stagioni.find((s) => contaVisti(s) > 0 && contaVisti(s) < contaTutti(s));
 
-    // Le stagioni si contano a blocchi e non a schede, quindi si
-    // guarda dentro l'elenco di ciascuno: due blocchi della stessa
-    // scheda hanno lo stesso `episodi_visti` complessivo, e fidarsi di
-    // quello aprirebbe sempre il primo.
-    const contaVisti = (s) => (s.episodi || []).filter((e) => e.visto).length;
-    const contaTutti = (s) => (s.episodi || []).filter((e) => e.numero > 0).length;
+    if (inCorso) return inCorso.stato_visione === "in_visione" ? inCorso.chiave : null;
 
-    const inCorsoOra = stagioni.find(
-      (s) => contaVisti(s) > 0 && contaVisti(s) < contaTutti(s)
-    );
+    const prossima = stagioni.find((s, i) => contaVisti(s) === 0 && i > 0 && contaVisti(stagioni[i - 1]) > 0);
 
-    const daCominciare = stagioni.find((s) => contaVisti(s) === 0);
+    return prossima?.stato_visione === "in_visione" ? prossima.chiave : null;
+  }, [stagioni]);
 
-    return (inCorsoOra || daCominciare || stagioni[stagioni.length - 1])?.chiave ?? null;
-  }, [apertaScelta, stagioni]);
+  // Aperta: solo quella scelta con un tocco. `null` = tutte chiuse.
+  const apertaChiave = apertaScelta;
+
+  // I commenti vanno sulla scheda della stagione aperta, o su quella che
+  // stai guardando, o sulla prima.
+  const commentiChiave = apertaScelta ?? inVisioneChiave ?? stagioni[0]?.chiave ?? null;
 
   /** Aggiorna le spunte di una stagione senza ricaricare tutta la scheda. */
   function aggiornaSpunte(stagioneId, cambio) {
@@ -176,12 +215,24 @@ export default function AnimePage() {
     }
   }
 
-  async function cambiaVoto(stagioneId, voto) {
-    setAzione(`voto-${stagioneId}`);
+  /**
+   * Il voto è della SERIE, non della stagione: si scrive su tutte le
+   * schede che la compongono (come il cuoricino), così chi guarda la
+   * serie da qualunque parte — elenco, schede, profilo — vede lo stesso
+   * numero. Con una scheda sola è la scheda.
+   */
+  async function cambiaVoto(voto) {
+    setAzione("voto");
     setGuaio(null);
 
     try {
-      await eseguiProtetto(() => (voto === null ? togliVotoAnime(stagioneId) : votaAnime(stagioneId, voto)));
+      await eseguiProtetto(() =>
+        Promise.all(
+          schede
+            .filter((s) => voto !== null || Number(s.voto) > 0)
+            .map((s) => (voto === null ? togliVotoAnime(s.id) : votaAnime(s.id, voto)))
+        )
+      );
 
       await ricarica();
     } catch (e) {
@@ -443,10 +494,25 @@ export default function AnimePage() {
                 </p>
               )}
 
-              {/* Il voto e lo stato stanno dentro ogni stagione, qui
-                  accanto: con più stagioni sono cose diverse, e una
-                  sola coppia in cima direbbe la cosa sbagliata su
-                  tutte tranne una. */}
+              {/* Il voto è della serie e sta qui, una volta sola. Lo
+                  stato di visione invece resta in ogni stagione: «ho
+                  finito la prima, ho mollato la seconda» è un fatto
+                  per stagione, e un voto alla serie no. */}
+              {puoiScrivere && (
+                <div className="space-y-1.5">
+                  <p className="text-micro font-semibold uppercase tracking-wider text-quaderno-tenue">
+                    Il tuo voto
+                  </p>
+
+                  <Stelle voto={votoSerie} alVoto={cambiaVoto} disabilitato={azione === "voto"} />
+
+                  {votiAltrui.length > 1 && (
+                    <p className="font-numeric text-micro text-quaderno-tenue">
+                      {votiAltrui.map((v) => `${v.nickname} ★${formattaVoto(v.voto)}`).join(" · ")}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </Scheda>
 
@@ -562,13 +628,12 @@ export default function AnimePage() {
                   tutte={stagioni}
                   sola={sola}
                   aperta={stagione.chiave === apertaChiave}
-                  apri={() =>
-                    setApertaScelta(stagione.chiave === apertaChiave ? "nessuna" : stagione.chiave)
-                  }
+                  apri={() => setApertaScelta(stagione.chiave === apertaChiave ? null : stagione.chiave)}
+                  lampeggia={stagione.chiave === inVisioneChiave}
+                  condivisa={stagioni.filter((s) => s.id === stagione.id).length > 1}
                   puoiScrivere={puoiScrivere}
                   azione={azione}
                   alCambio={(cambio) => aggiornaSpunte(stagione.id, cambio)}
-                  alVoto={(voto) => cambiaVoto(stagione.id, voto)}
                   alStato={(stato) => cambiaStato(stagione.id, stato)}
                   // Solo con più di una parte VISIBILE: da sola, «togli
                   // questa parte» e «togli dalla videoteca» sarebbero lo
@@ -593,9 +658,8 @@ export default function AnimePage() {
           <Blocco titolo="Commenti">
             <NoteAnime
               // Il commento si scrive sulla scheda della stagione
-              // aperta: è quella di cui si sta parlando. Chiuse tutte,
-              // vale la prima.
-              animeId={stagioni.find((s) => s.chiave === apertaChiave)?.id ?? prima.id}
+              // aperta (o su quella che stai guardando, o sulla prima).
+              animeId={stagioni.find((s) => s.chiave === commentiChiave)?.id ?? prima.id}
               note={note}
               utente={utente}
               alCambio={ricarica}

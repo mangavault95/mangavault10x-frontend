@@ -754,6 +754,17 @@ html.tema-fluido *::after {
   }
 }
 
+/* ---- Il bordo che lampeggia ----
+   La stagione che stai guardando si accende tre volte all'apertura della
+   scheda, poi resta com'è: dice «eri qui» senza chiedere niente. Parte
+   una volta sola, al montaggio. Con «riduci movimento» il blocco in
+   fondo al file la riduce a un'unica accensione istantanea. */
+@keyframes bordo-lampeggia {
+  0%, 100% { border-color: rgb(var(--c-riga)); box-shadow: 0 0 0 0 rgb(var(--c-viola) / 0); }
+  50%      { border-color: rgb(var(--c-viola)); box-shadow: 0 0 0 3px rgb(var(--c-viola) / 0.35), 0 0 14px 2px rgb(var(--c-viola) / 0.35); }
+}
+.bordo-lampeggia { animation: bordo-lampeggia 800ms ease-in-out 3 400ms; }
+
 /* ---- Lo scheletro ----
    Il grigio che tiene il posto di ciò che sta arrivando respira piano,
    tutti allo stesso modo: fermo sembra un riquadro vuoto, cioè un errore.
